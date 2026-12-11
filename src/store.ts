@@ -3,7 +3,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { TABLES, type TableName, dataFromRows, upsertSql } from './core/schema';
-import type { Account, Bill, BudgetData, Checkin, Goal, MonthPlan, Role, Settings, Split, Transaction } from './core/types';
+import type { Account, Bill, BudgetData, Checkin, Goal, MonthClose, MonthPlan, Role, Settings, Split, Transaction } from './core/types';
 import { DEFAULT_SETTINGS } from './core/types';
 import { buildCheckin, buildSettle, buildTransfer, newId, nowIso } from './core/ops';
 import { importHash, isDuplicate } from './core/budget';
@@ -21,7 +21,7 @@ interface Adapter {
   replaceAll(d: BudgetData): Promise<void>;
 }
 
-const EMPTY: BudgetData = { accounts: [], plans: [], bills: [], transactions: [], checkins: [], goals: [], settings: { ...DEFAULT_SETTINGS } };
+const EMPTY: BudgetData = { accounts: [], plans: [], bills: [], transactions: [], checkins: [], goals: [], closes: [], settings: { ...DEFAULT_SETTINGS } };
 
 class SqliteAdapter implements Adapter {
   private db: Promise<import('@tauri-apps/plugin-sql').default>;
@@ -255,8 +255,8 @@ class Store {
   }
   /** Record that one pot paid another back. The money still has to move in the bank; this just keeps the books in step. */
   async settleMove(tx: Transaction, fromPotId: string, cents: Cents, date: Day) {
-    const from = this.data.accounts.find((a) => a.id === fromPotId)?.name ?? 'Pot';
-    const to = this.data.accounts.find((a) => a.id === tx.accountId)?.name ?? 'pot';
+    const from = this.data.accounts.find((a) => a.id === fromPotId)?.name ?? 'Stash';
+    const to = this.data.accounts.find((a) => a.id === tx.accountId)?.name ?? 'stash';
     const [a, b] = buildSettle(tx, fromPotId, cents, date, `${from} pays ${to} back: ${tx.description}`);
     await this.put('transactions', a, this.data.transactions, 'id');
     await this.put('transactions', b, this.data.transactions, 'id');
@@ -265,6 +265,23 @@ class Store {
       await this.drop('transactions', this.data.transactions, 'id', b.id);
     });
     this.emit();
+  }
+  // Month close-out
+  /** Record a month's close: the savings moves and what happens to each stash's leftover. The bank moves are still yours to make. */
+  async closeMonth(close: MonthClose, transfers: Transaction[]) {
+    if (this.data.closes.some((c) => c.month === close.month)) return;
+    for (const t of transfers) await this.put('transactions', t, this.data.transactions, 'id');
+    await this.put('closes', close, this.data.closes, 'month');
+    this.pushUndo(`Close ${close.month}`, async () => this.reopenMonth(close.month, false));
+    this.emit();
+  }
+  /** Take a close back: removes its transfers and the record, so the month can be closed again. */
+  async reopenMonth(month: string, emit = true) {
+    const c = this.data.closes.find((x) => x.month === month);
+    if (!c) return;
+    for (const id of c.transferIds) await this.drop('transactions', this.data.transactions, 'id', id);
+    await this.drop('closes', this.data.closes, 'month', month);
+    if (emit) this.emit();
   }
   /** Guess which pot a new charge belongs to, from its category. */
   guessPot(accountId: string, category: string): string | null {

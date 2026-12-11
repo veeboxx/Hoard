@@ -3,7 +3,9 @@ import { today } from '../core/dates';
 import { fmtExact } from '../core/money';
 import type { BudgetData, Settings as S } from '../core/types';
 import { toCsv } from '../csv';
-import { dbPath, deleteSecret, hasSecret, mcpServerPath, plaid, saveTextFile, setSecret, type PlaidAccount, type SecretName } from '../native';
+import { dbPath, deleteSecret, exportMarkdown, hasSecret, mcpServerPath, plaid, receiptsFolder, saveTextFile, setSecret, type PlaidAccount, type SecretName } from '../native';
+import { buildMarkdownExport } from '../core/markdown';
+import type { Actions } from '../ui/ctx';
 import { linkBank } from '../plaid';
 import { isTauri, store, useData } from '../store';
 import { Field, Seg, Sheet } from '../ui/kit';
@@ -73,7 +75,7 @@ function Ai() {
         <Field label="Model name"><input className="input" value={s.aiModel} onChange={(e) => set({ aiModel: e.target.value })} /></Field>
         {!/localhost|127\.0\.0\.1/.test(s.aiBaseUrl) && <SecretField name="openai_api_key" label="API key" />}
       </>}
-      <div className="faint small">The chat sends a short summary of this month (pots, bills, recent charges) with each question. With a local model, nothing leaves your Mac.</div>
+      <div className="faint small">The chat sends a short summary of this month (stashes, bills, recent charges) with each question. With a local model, nothing leaves your Mac.</div>
     </>
   );
 }
@@ -129,7 +131,7 @@ function MapAccounts({ accounts, onClose }: { accounts: PlaidAccount[]; onClose:
   const [pick, setPick] = useState<Record<string, string>>(() => Object.fromEntries(accounts.map((p) => [p.account_id, ''])));
   return (
     <div className="card stack" style={{ background: 'var(--sunk)', borderColor: 'transparent' }}>
-      <b>Which pot is each account?</b>
+      <b>Which stash is each account?</b>
       {accounts.map((p) => (
         <div className="row" key={p.account_id}>
           <span style={{ flex: 1 }}>{p.institution ? `${p.institution} ` : ''}{p.name}{p.mask ? ` ••${p.mask}` : ''}<span className="faint small"> {typeof p.current === 'number' ? fmtExact(Math.round(p.current * 100)) : ''}</span></span>
@@ -168,8 +170,10 @@ function Claude() {
 function Siri() {
   const [path, setPath] = useState('');
   const [db, setDb] = useState('');
-  useEffect(() => { mcpServerPath().then(setPath); dbPath().then(setDb); }, []);
+  const [folder, setFolder] = useState('');
+  useEffect(() => { mcpServerPath().then(setPath); dbPath().then(setDb); receiptsFolder().then(setFolder); }, []);
   const script = `export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"\nnode --no-warnings "${path}" --db "${db}" afford "$1" fun`;
+  const receipt = `export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"\nnode --no-warnings "${path}" --db "${db}" receipt "$1"`;
   return (
     <>
       <div>Make a Shortcut called <b>Can I afford it</b>, then say "Hey Siri, can I afford it" and tell it the price.</div>
@@ -181,8 +185,28 @@ function Siri() {
       </ol>
       <div className="code">{script}</div>
       <div className="row"><button className="btn" onClick={() => navigator.clipboard.writeText(script)}>Copy script</button><span className="faint small">Change "fun" to "living" for an everyday purchase. Needs Node 22.13 or newer.</span></div>
+      <div style={{ marginTop: 18 }}>A second Shortcut, <b>Log a receipt</b>, lets you read a receipt out loud: "Target, groceries 42.18, Zelda 59.99 for fun, tax 8.40, total 110.57". It waits in To sort, and Hoard splits the bank charge when you confirm it.</div>
+      <ol style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
+        <li>Make a new shortcut named Log a receipt.</li>
+        <li>Add <b>Dictate Text</b>.</li>
+        <li>Add <b>Run Shell Script</b>, Pass Input "as arguments", and paste the script below.</li>
+        <li>Add <b>Speak Text</b> with the Shell Script Result, so Siri reads back what it heard.</li>
+      </ol>
+      <div className="code">{receipt}</div>
+      <div className="row"><button className="btn" onClick={() => navigator.clipboard.writeText(receipt)}>Copy script</button><span className="faint small">Notes you save to {folder || 'the receipts folder'} as .md or .txt show up too.</span></div>
     </>
   );
+}
+
+/** Writes month notes and an index into a folder the person picks. Reruns overwrite the same notes with fresh numbers. */
+export async function runObsidianExport(act: Actions) {
+  const files = buildMarkdownExport(store.data, today());
+  try {
+    const where = await exportMarkdown(files);
+    if (where) act.toast(`Wrote ${files.length} notes to ${where.split('/').pop() || where}`);
+  } catch (err) {
+    act.toast(`Export didn't work: ${String(err).replace(/^Error:\s*/, '')}`);
+  }
 }
 
 function Data({ onClose }: { onClose: () => void }) {
@@ -203,13 +227,14 @@ function Data({ onClose }: { onClose: () => void }) {
             ? t.splits.map((s) => [t.date, t.description, (s.amountCents / 100).toFixed(2), name(t.accountId), name(s.potAccountId ?? t.accountId), s.category, t.kind, t.pending ? 'yes' : '', t.estimated ? 'yes' : '', t.note ?? ''])
             : [[t.date, t.description, (t.amountCents / 100).toFixed(2), name(t.accountId), name(t.potAccountId ?? t.accountId), t.category, t.kind, t.pending ? 'yes' : '', t.estimated ? 'yes' : '', t.note ?? '']])),
         ]))}>Export CSV for Google Sheets</button>
+        <button className="btn" onClick={() => runObsidianExport(act)}>Export to Obsidian…</button>
         <label className="btn">Restore a backup…<input type="file" accept=".json" hidden onChange={async (e) => {
           const f = e.target.files?.[0];
           if (!f) return;
           try {
             const j = JSON.parse(await f.text()) as BudgetData & { app?: string };
             if (j.app !== 'hoard' || !Array.isArray(j.accounts)) throw new Error('not a Hoard backup');
-            await store.replaceAll({ accounts: j.accounts, plans: j.plans ?? [], bills: j.bills ?? [], transactions: j.transactions ?? [], checkins: j.checkins ?? [], goals: j.goals ?? [], settings: { ...data.settings, ...j.settings } });
+            await store.replaceAll({ accounts: j.accounts, plans: j.plans ?? [], bills: j.bills ?? [], transactions: j.transactions ?? [], checkins: j.checkins ?? [], goals: j.goals ?? [], closes: j.closes ?? [], settings: { ...data.settings, ...j.settings } });
             act.toast('Backup restored'); onClose();
           } catch (err) { act.toast(`Couldn't restore: ${String(err).replace(/^Error:\s*/, '')}`); }
         }} /></label>
@@ -218,7 +243,7 @@ function Data({ onClose }: { onClose: () => void }) {
         {!confirm ? <button className="btn danger" onClick={() => setConfirm(true)}>Erase everything…</button> : <>
           <span>This deletes every account, transaction and check-in in the app. Your bank is not touched.</span>
           <button className="btn" onClick={() => setConfirm(false)}>Keep</button>
-          <button className="btn danger" onClick={async () => { await store.replaceAll({ accounts: [], plans: [], bills: [], transactions: [], checkins: [], goals: [], settings: data.settings }); act.toast('Erased'); onClose(); }}>Erase</button>
+          <button className="btn danger" onClick={async () => { await store.replaceAll({ accounts: [], plans: [], bills: [], transactions: [], checkins: [], goals: [], closes: [], settings: data.settings }); act.toast('Erased'); onClose(); }}>Erase</button>
         </>}
       </div>
     </>

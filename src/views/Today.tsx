@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { monthToClose } from '../core/close';
+import { CloseSheet } from './CloseSheet';
 import { canIAfford, categoryTargets, inbox, monthSummary, unsettledMoves, type Pot } from '../core/budget';
 import { type Cents, fmt, fmtExact } from '../core/money';
 import { longDay, monthName, shortDay } from '../core/dates';
@@ -16,6 +18,7 @@ export function Today() {
   const toSort = inbox(data);
   const moves = unsettledMoves(data);
   const targets = categoryTargets(data, day);
+  const toClose = monthToClose(data, day);
   return (
     <div className="view stack">
       <div className="hero">
@@ -30,6 +33,7 @@ export function Today() {
           <button className="btn primary" onClick={() => act.checkIn()}>Check in</button>
         </div>
       )}
+      {toClose && <CloseCard month={toClose} />}
       <div className="cols">
         <div className="stack">
           <div className="card">
@@ -55,12 +59,12 @@ export function Today() {
           {toSort.length > 0 && (
             <div className="card lift" onClick={() => act.go('inbox')} style={{ cursor: 'default' }}>
               <div className="row"><Icon name="inbox" className="faint" /><b>{toSort.length} new {toSort.length === 1 ? 'charge' : 'charges'} to sort</b><span className="spacer" /><Icon name="arrow" className="faint" /></div>
-              <div className="muted small" style={{ marginTop: 6 }}>Each has a guessed pot. One tap confirms or swaps it.</div>
+              <div className="muted small" style={{ marginTop: 6 }}>Each has a guessed stash. One tap confirms or swaps it.</div>
             </div>
           )}
           {moves.length > 0 && (
             <div className="card">
-              <h3>Pots to even up</h3>
+              <h3>Stashes to even up</h3>
               {moves.map((m) => {
                 const from = data.accounts.find((a) => a.id === m.from);
                 const to = data.accounts.find((a) => a.id === m.to);
@@ -71,7 +75,7 @@ export function Today() {
                   </div>
                 );
               })}
-              <div className="faint small" style={{ marginTop: 8 }}>Optional. Tap once you've moved the money in your bank, so the two balances match the pots.</div>
+              <div className="faint small" style={{ marginTop: 8 }}>Optional. Tap once you've moved the money in your bank, so the two balances match the stashes.</div>
             </div>
           )}
           <div className="card">
@@ -117,6 +121,21 @@ export function Today() {
   );
 }
 
+function CloseCard({ month }: { month: string }) {
+  const [open, setOpen] = useState(false);
+  const name = monthName(month);
+  return (
+    <>
+      <div className="card row close-card">
+        <Icon name="check" className="faint" />
+        <span className="close-text">{name} is ready to close out. Leftovers move to savings or roll over, and the new month starts clean.</span>
+        <button className="btn primary" onClick={() => setOpen(true)}>Close {name}</button>
+      </div>
+      {open && <CloseSheet month={month} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 function PotRow({ p, daysLeft }: { p: Pot; daysLeft: number }) {
   const color = p.role === 'living' ? 'var(--living)' : 'var(--fun)';
   const paceLabel = { on: 'On pace', under: 'Under pace', ahead: 'Spending fast', over: 'Over' }[p.pace];
@@ -125,7 +144,7 @@ function PotRow({ p, daysLeft }: { p: Pot; daysLeft: number }) {
     <div className="pot">
       <div>
         <div className="row"><span className={`dot ${p.role}`} /><b>{p.name}</b><span className={`pill ${paceTone}`}>{paceLabel}</span>{p.basis === 'estimated' && <span className="tag-est">estimated</span>}</div>
-        <div className="muted small" style={{ marginTop: 3 }}>{fmt(p.spentCents)} spent of {fmt(p.allowanceCents)}{daysLeft > 0 && <>, about <b className="num">{fmtExact(p.perDayCents)}</b> a day for {daysLeft} days</>}</div>
+        <div className="muted small" style={{ marginTop: 3 }}>{fmt(p.spentCents)} spent of {fmt(p.allowanceCents)}{p.carryInCents !== 0 && <> {p.carryInCents > 0 ? `+ ${fmt(p.carryInCents)} rolled over` : `- ${fmt(-p.carryInCents)} from last month`}</>}{daysLeft > 0 && <>, about <b className="num">{fmtExact(p.perDayCents)}</b> a day for {daysLeft} days</>}</div>
       </div>
       <div style={{ textAlign: 'right' }}><Money cents={p.availableCents} className="big" /><div className="faint small">left</div></div>
       <Bar share={p.allowanceCents ? p.spentCents / p.allowanceCents : 0} pace={p.paceShare} color={color} grow />

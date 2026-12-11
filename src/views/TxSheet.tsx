@@ -110,7 +110,7 @@ export function TxSheet({ id, prefill, split: startSplit, onClose }: { id?: stri
           <button type="button" className="btn ghost" onClick={() => {
             if (!splitting) setLines((ls) => [{ ...ls[0], cents: total - ls.slice(1).reduce((a, l) => a + l.cents, 0), pot: pot, category: cat }, ...ls.slice(1)]);
             setSplitting(!splitting);
-          }}>{splitting ? 'Don\'t split' : 'Split across pots or categories'}</button>
+          }}>{splitting ? 'Don\'t split' : 'Split across stashes or categories'}</button>
         </div>
       )}
       {splitting && kind === 'expense' && <SplitEditor total={total} lines={lines} setLines={setLines} paidFrom={acct} />}

@@ -72,3 +72,50 @@ export async function onMenu(handler: (id: string) => void): Promise<() => void>
   const { listen } = await import('@tauri-apps/api/event');
   return listen<string>('menu', (e) => handler(e.payload));
 }
+
+// Receipts and the Obsidian export.
+export interface ReceiptNote { name: string; text: string }
+
+/** Receipt notes the Siri Shortcut saved, waiting to be imported. */
+export async function receiptsInbox(): Promise<ReceiptNote[]> {
+  if (!isTauri) return [];
+  return invoke<ReceiptNote[]>('receipts_inbox');
+}
+export async function receiptDone(name: string): Promise<void> {
+  if (!isTauri) return;
+  await invoke('receipt_done', { name });
+}
+export async function receiptsFolder(): Promise<string> {
+  if (!isTauri) return '~/Library/Application Support/local.hoard.app/receipts';
+  return invoke<string>('receipts_folder');
+}
+/** Lets the person pick a .md or .txt note and returns its text. */
+export async function pickTextNote(): Promise<string | null> {
+  if (!isTauri) {
+    return new Promise((resolve) => {
+      const i = document.createElement('input');
+      i.type = 'file';
+      i.accept = '.md,.txt,text/plain,text/markdown';
+      i.onchange = async () => resolve(i.files?.[0] ? await i.files[0].text() : null);
+      i.click();
+    });
+  }
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const path = await open({ multiple: false, directory: false, filters: [{ name: 'Notes', extensions: ['md', 'txt'] }] });
+  if (!path || Array.isArray(path)) return null;
+  return invoke<string>('read_text_file', { path });
+}
+
+/** Writes Markdown notes into a folder the person picks, such as their Obsidian vault. Returns the folder, or null if they cancelled. */
+export async function exportMarkdown(files: { name: string; contents: string }[]): Promise<string | null> {
+  if (!isTauri) {
+    const all = files.map((f) => `<!-- ${f.name} -->\n${f.contents}`).join('\n\n');
+    await saveTextFile('hoard-export.md', all);
+    return 'your downloads';
+  }
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const dir = await open({ directory: true, multiple: false, title: 'Choose a folder in your vault' });
+  if (!dir || Array.isArray(dir)) return null;
+  await invoke('write_markdown_files', { dir, files });
+  return dir;
+}

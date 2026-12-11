@@ -6,12 +6,16 @@ import { CATEGORIES, type Transaction } from '../core/types';
 import { store, useData } from '../store';
 import { Icon, PotSwitch, Seg } from '../ui/kit';
 import { useApp } from '../ui/ctx';
+import { useReceiptNotes } from '../receipts';
+import { parseReceipt } from '../core/receipt';
 
 /** New charges from the bank or a CSV wait here with a guessed pot. One tap confirms or swaps. */
 export function Inbox() {
   const data = useData();
   const { act } = useApp();
   const items = inbox(data);
+  const notes = useReceiptNotes();
+  const { day } = useApp();
   const [leaving, setLeaving] = useState<Set<string>>(new Set());
   const pots = data.accounts.filter((a) => a.role === 'living' || a.role === 'fun');
 
@@ -20,18 +24,36 @@ export function Inbox() {
     setTimeout(async () => { await then(); setLeaving((s) => { const n = new Set(s); n.delete(id); return n; }); }, 280);
   }
 
+  const waiting = notes.map((n) => {
+    const r = parseReceipt(n.text, day);
+    return (
+      <div key={n.name} className="card receipts-waiting">
+        <Icon name="receipt" className="faint" />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <b>Receipt{r.merchant ? ` from ${r.merchant}` : ''}, {fmtExact(r.totalCents)}</b>
+          <div className="faint small ellip">{r.items.length} {r.items.length === 1 ? 'item' : 'items'} from Siri{r.date ? `, ${shortDay(r.date)}` : ''}</div>
+        </div>
+        <button className="btn primary" onClick={() => act.receipt({ text: n.text, name: n.name })}>Sort it</button>
+      </div>
+    );
+  });
   if (!items.length) {
     return (
-      <div className="view welcome" style={{ marginTop: 40 }}>
-        <h1 style={{ fontSize: 22 }}>Nothing to sort.</h1>
-        <p>New charges from your bank land here with a guessed pot. You can also add one by hand with ⌘N.</p>
+      <div className="view stack">
+        {waiting}
+        <div className="welcome" style={{ marginTop: 40 }}>
+          <h1 style={{ fontSize: 22 }}>{notes.length ? 'No bank charges to sort.' : 'Nothing to sort.'}</h1>
+          <p>New charges from your bank land here with a guessed stash. You can also add one by hand with ⌘N, or bring in a receipt that mixes Living and Fun.</p>
+          <div className="row"><button className="btn" onClick={() => act.receipt()}><Icon name="receipt" />Import a receipt</button></div>
+        </div>
       </div>
     );
   }
   return (
     <div className="view stack">
+      {waiting}
       <div className="row" style={{ paddingTop: 10 }}>
-        <span className="muted">{items.length} to sort. Tap a pot to confirm it, or split a mixed receipt.</span>
+        <span className="muted">{items.length} to sort. Tap a stash to confirm it, or split a mixed receipt.</span>
         <span className="spacer" />
         <button className="btn" onClick={() => { store.confirmAll(); act.toast('All confirmed as guessed', true); }}>Confirm all</button>
       </div>
@@ -48,7 +70,7 @@ export function Inbox() {
             <div className="num" style={{ fontSize: 17, fontWeight: 600, textAlign: 'right' }}>{fmtExact(-t.amountCents)}</div>
             <div className="row" style={{ gridColumn: '1 / -1', flexWrap: 'wrap' }}>
               <PotSwitch accounts={choices} value={current} onChange={(id) => out(t.id, () => store.moveToPot(t.id, id))} />
-              <select className="input" style={{ width: 150 }} value={t.category} onChange={(e) => store.saveTransaction({ ...t, category: e.target.value, potAccountId: store.guessPot(t.accountId, e.target.value) ?? t.potAccountId }, false)}>
+              <select className="input sm" style={{ width: 150 }} value={t.category} onChange={(e) => store.saveTransaction({ ...t, category: e.target.value, potAccountId: store.guessPot(t.accountId, e.target.value) ?? t.potAccountId }, false)}>
                 {CATEGORIES.filter((c) => !['Income', 'Transfer', 'Adjustment'].includes(c)).map((c) => <option key={c}>{c}</option>)}
               </select>
               <span className="spacer" />
@@ -85,12 +107,13 @@ export function Transactions() {
   return (
     <div className="view">
       <div className="row" style={{ padding: '10px 0', flexWrap: 'wrap' }}>
-        <button className="icon-btn" onClick={() => setMonth(addMonths(month, -1))} title="Previous month">‹</button>
+        <button className="icon-btn" onClick={() => setMonth(addMonths(month, -1))} title="Previous month" aria-label="Previous month"><Icon name="chevL" className="icon-sm" /></button>
         <b style={{ minWidth: 110, textAlign: 'center' }}>{monthName(month)} {month.slice(0, 4)}</b>
-        <button className="icon-btn" onClick={() => setMonth(addMonths(month, 1))} title="Next month">›</button>
+        <button className="icon-btn" onClick={() => setMonth(addMonths(month, 1))} title="Next month" aria-label="Next month"><Icon name="chevR" className="icon-sm" /></button>
         <Seg value={acct} onChange={setAcct} options={[['all', 'All'], ...data.accounts.filter((a) => a.role !== 'investing').map((a) => [a.id, a.name] as [string, string])]} />
         <span className="spacer" />
         <input className="input" style={{ width: 160 }} placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className="btn" onClick={() => act.receipt()}><Icon name="receipt" />Receipt</button>
         <button className="btn" onClick={() => act.importCsv()}>Import CSV</button>
         <button className="btn primary" onClick={() => act.newTx()}><Icon name="plus" />Add</button>
       </div>

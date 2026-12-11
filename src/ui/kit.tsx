@@ -42,7 +42,7 @@ export function Bar({ share, pace, color, grow }: { share: number; pace?: number
   const w = Math.max(0, Math.min(1, share)) * 100;
   return (
     <div className={`bar ${grow ? 'grow' : ''}`}>
-      <i style={{ width: `${w}%`, background: share > 1 ? 'var(--bad)' : color }} />
+      <i style={{ transform: `scaleX(${w / 100})`, background: share > 1 ? 'var(--bad)' : color }} />
       {pace !== undefined && <b style={{ left: `${Math.min(1, pace) * 100}%` }} title="Where you'd be at an even pace" />}
     </div>
   );
@@ -130,11 +130,14 @@ const paths: Record<string, string> = {
   gear: 'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19.4 13a7.5 7.5 0 0 0 0-2l2-1.5-2-3.4-2.4 1a7 7 0 0 0-1.7-1L15 3.5h-4l-.3 2.6a7 7 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.5a7.5 7.5 0 0 0 0 2l-2 1.5 2 3.4 2.4-1a7 7 0 0 0 1.7 1l.3 2.6h4l.3-2.6a7 7 0 0 0 1.7-1l2.4 1 2-3.4z',
   close: 'M6 6l12 12M18 6L6 18',
   arrow: 'M5 12h14M13 6l6 6-6 6',
+  chevL: 'M15 5l-7 7 7 7',
+  chevR: 'M9 5l7 7-7 7',
+  receipt: 'M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21zM9 8h6M9 12h6M9 16h3',
   sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z',
 };
 export function Icon({ name, className }: { name: keyof typeof paths | string; className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className={className ? `ic ${className}` : 'ic'} aria-hidden>
       <path d={paths[name] ?? ''} />
     </svg>
   );

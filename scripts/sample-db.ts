@@ -7,7 +7,7 @@ import { TABLES, type TableName, upsertSql } from '../src/core/schema';
 const [out = 'sample.db', day = '2026-12-11'] = process.argv.slice(2);
 rmSync(out, { force: true });
 const db = new DatabaseSync(out);
-db.exec(readFileSync('src-tauri/migrations/001_init.sql', 'utf8'));
+for (const f of ['001_init.sql', '002_month_closes.sql']) db.exec(readFileSync(`src-tauri/migrations/${f}`, 'utf8'));
 const data = sampleData(day);
 for (const n of Object.keys(TABLES) as TableName[]) {
   for (const rec of data[n] as object[]) {

@@ -34,6 +34,7 @@ export function sampleData(todayDay: Day): BudgetData {
     transactions: [],
     checkins: [],
     goals: [{ id: 'goal_ef', name: 'Emergency fund', targetCents: 1200000, accountId: 'acc_savings', startingCents: 0 }],
+    closes: [],
     settings: { ...DEFAULT_SETTINGS },
   };
 

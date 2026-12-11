@@ -151,7 +151,7 @@ describe('month boundaries and missing data', () => {
     expect(monthSummary(data, DAY).fun.availableCents).toBe(30500);
   });
   it('an empty app asks for setup instead of guessing', () => {
-    const data: BudgetData = { accounts: [], plans: [], bills: [], transactions: [], checkins: [], goals: [], settings: sampleData(DAY).settings };
+    const data: BudgetData = { accounts: [], plans: [], bills: [], transactions: [], checkins: [], goals: [], closes: [], settings: sampleData(DAY).settings };
     expect(monthSummary(data, DAY).headline).toBe('Set up your four accounts to start.');
   });
 });

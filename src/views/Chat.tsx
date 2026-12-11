@@ -17,7 +17,7 @@ Rules:
 - Round to whole dollars unless cents matter. Label estimates and forecasts as such.
 - Lead with the answer in one sentence, then at most two short lines of trade-off or context.
 - Be warm and practical. No guilt, no lectures, no investing advice.
-- For "can I afford X", answer from the pot it would come from (Living or Fun), what it leaves per day, and one alternative if it doesn't fit.`;
+- For "can I afford X", answer from the stash it would come from (Living or Fun), what it leaves per day, and one alternative if it doesn't fit.`;
 
 /** Without a model connected, "can I afford" questions still get a real answer from the app's own math. */
 function localAnswer(q: string, data: ReturnType<typeof useData>, day: string): string | null {
@@ -39,7 +39,12 @@ export function Chat() {
   const end = useRef<HTMLDivElement>(null);
   const provider = data.settings.aiProvider;
 
-  useEffect(() => { localStorage.setItem(KEY, JSON.stringify(log.slice(-40))); end.current?.scrollIntoView({ behavior: 'smooth' }); }, [log]);
+  useEffect(() => {
+    localStorage.setItem(KEY, JSON.stringify(log.slice(-40)));
+    // Scroll only the chat's own panel. scrollIntoView would also shift the whole window and cut off its top.
+    const box = end.current?.closest('.panel-body');
+    if (box && log.length) box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
+  }, [log]);
 
   async function send(q: string) {
     const question = q.trim();
