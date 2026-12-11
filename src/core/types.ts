@@ -129,7 +129,9 @@ export interface Features {
 }
 
 /** The look. Add new theme ids here and in ui/themes.ts. */
-export type ThemeId = 'quiet' | 'goblin';
+export type ThemeId =
+  | 'quiet' | 'goblin' | 'brutal' | 'synth' | 'night' | 'coral'
+  | 'broadsheet' | 'observatory' | 'observatory-day' | 'almanac' | 'signboard' | 'cutout' | 'jelly';
 
 export interface Settings {
   staleDays: number;

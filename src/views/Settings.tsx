@@ -91,7 +91,7 @@ function Appearance() {
     <>
       <div>
         <b>Theme</b>
-        <div className="faint small" style={{ marginTop: 2 }}>Changes colours, type and a few touches. Your numbers stay the same. Each theme follows your Mac's light or dark setting.</div>
+        <div className="faint small" style={{ marginTop: 2 }}>Changes colours, type and a few touches. Your numbers stay the same. Quiet native and Goblin follow your Mac's light or dark setting. The others keep their own colours.</div>
       </div>
       <div className="theme-grid" role="radiogroup" aria-label="Theme">
         {THEMES.map((t) => (
@@ -113,10 +113,10 @@ function ThemePreview({ t }: { t: ThemeInfo }) {
   return (
     <svg className="theme-preview" viewBox="0 0 160 96" aria-hidden="true">
       <rect width="160" height="96" rx="8" fill={c.bg} />
-      <rect x="0" y="0" width="38" height="96" rx="8" fill={c.text} opacity="0.06" />
-      <rect x="8" y="12" width="22" height="4" rx="2" fill={c.text} opacity="0.45" />
-      <rect x="8" y="22" width="18" height="4" rx="2" fill={c.text} opacity="0.25" />
-      <rect x="8" y="32" width="20" height="4" rx="2" fill={c.text} opacity="0.25" />
+      <rect x="0" y="0" width="38" height="96" rx="8" fill={c.side ?? c.text} opacity={c.side ? 1 : 0.06} />
+      <rect x="8" y="12" width="22" height="4" rx="2" fill={c.side ? c.bg : c.text} opacity="0.45" />
+      <rect x="8" y="22" width="18" height="4" rx="2" fill={c.side ? c.bg : c.text} opacity="0.25" />
+      <rect x="8" y="32" width="20" height="4" rx="2" fill={c.side ? c.bg : c.text} opacity="0.25" />
       <rect x="48" y="12" width="70" height="7" rx="3" fill={c.text} />
       <rect x="48" y="24" width="52" height="4" rx="2" fill={c.text} opacity="0.35" />
       <rect x="48" y="36" width="104" height="50" rx="6" fill={c.card} stroke={c.text} strokeOpacity="0.1" />

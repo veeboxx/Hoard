@@ -66,9 +66,24 @@ Each of these has its own switch, and all four start on.
 - **Eating out challenge:** a weekly limit and a streak of weeks under it. Weeks run Monday to Sunday. You can point it at another category.
 - **Savings celebrations:** a short animation when a savings goal passes 25, 50, 75 and 100%. With Calm animations it stays still.
 
-## Theme
+## Themes
 
-Settings > Appearance has Quiet native and Goblin mode, where dollars are gold coins and a goblin keeps watch in the sidebar.
+Settings > Appearance has 13 themes. Quiet native and Goblin follow your Mac's light or dark setting. The others keep their own colours.
+
+- **Quiet native:** system fonts and soft surfaces.
+- **Goblin:** parchment, gold coins for dollars, and a goblin in the sidebar.
+- **Brutal:** thick black lines, hard shadows, one loud yellow.
+- **Synth panel:** a grey hardware panel with keycap buttons and a dot-matrix readout.
+- **Night path:** deep blue with a mint glow.
+- **Coral pocket:** warm paper, a navy sidebar and pressed-in letterpress buttons.
+- **Broadsheet:** a newspaper front page on grid paper.
+- **Observatory** and **Observatory day:** brass instrument dials, dark or light.
+- **Almanac:** an old printed almanac in ink and vermilion.
+- **Signboard:** a red shop sign with neon yellow lettering.
+- **Cutout:** cardboard, tape and highlighter.
+- **Jelly:** soft pastel pills that squash when pressed.
+
+Every theme gives buttons, tabs and switches their own shape, depth and press. With Calm animations they stay still. The fonts are bundled with the app under the SIL Open Font License (Libre Franklin, Space Mono, Doto, Nunito, Figtree, Gelasio, Anton, Archivo, Lexend, Bricolage Grotesque), so nothing loads from the web.
 
 ## Ask your budget (chat)
 

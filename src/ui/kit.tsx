@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type Cents, fmt, fmtExact, toCents } from '../core/money';
 import { today, type Day } from '../core/dates';
 import type { Account, Role } from '../core/types';
@@ -96,9 +96,27 @@ export function MoneyInput({ cents, onChange, autoFocus, placeholder, className 
   );
 }
 
+/** A segmented choice. The chosen chip slides to the new stop instead of jumping. */
 export function Seg<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const el = box.current;
+      const on = el?.querySelector<HTMLElement>('button.on');
+      if (!el || !on) return;
+      el.style.setProperty('--seg-x', `${on.offsetLeft}px`);
+      el.style.setProperty('--seg-w', `${on.offsetWidth}px`);
+      el.classList.add('ride');
+    };
+    place();
+    // A theme's font can arrive after the first paint and change the widths.
+    document.fonts?.ready.then(place);
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+    if (ro && box.current) ro.observe(box.current);
+    return () => ro?.disconnect();
+  }, [value, options.length]);
   return (
-    <div className="seg">
+    <div className="seg" ref={box}>
       {options.map(([v, l]) => <button key={v} type="button" className={v === value ? 'on' : ''} onClick={() => onChange(v)}>{l}</button>)}
     </div>
   );
