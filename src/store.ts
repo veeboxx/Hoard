@@ -6,7 +6,7 @@ import { TABLES, type TableName, dataFromRows, normalizeSettings, upsertSql } fr
 import type { Account, Bill, BudgetData, Checkin, Goal, MonthClose, MonthPlan, Role, Settings, Split, Transaction } from './core/types';
 import { DEFAULT_SETTINGS } from './core/types';
 import { buildCheckin, buildSettle, buildTransfer, newId, nowIso } from './core/ops';
-import { importHash, isDuplicate } from './core/budget';
+import { freshRows, importHash } from './core/budget';
 import { fmtExact, type Cents } from './core/money';
 import { alreadyImported, findManualMatch, phoneTransaction, type PhoneEntry } from './core/phone';
 import { guessCategory } from './csv';
@@ -143,9 +143,16 @@ class Store {
   async saveTransaction(t: Transaction, withUndo = true) {
     const prev = this.data.transactions.find((x) => x.id === t.id);
     await this.put('transactions', t, this.data.transactions, 'id');
+    // Editing one side of a transfer moves the other side with it, so both accounts still agree.
+    const pair = t.kind === 'transfer' && t.pairId ? this.data.transactions.find((x) => x.id === t.pairId) : undefined;
+    const pairBefore = pair ? { ...pair } : undefined;
+    if (pair && (pair.amountCents !== -t.amountCents || pair.date !== t.date)) {
+      await this.put('transactions', { ...pair, amountCents: -t.amountCents, date: t.date }, this.data.transactions, 'id');
+    }
     if (withUndo) this.pushUndo(prev ? 'Edit transaction' : 'Add transaction', async () => {
       if (prev) await this.put('transactions', prev, this.data.transactions, 'id');
       else await this.drop('transactions', this.data.transactions, 'id', t.id);
+      if (pairBefore) await this.put('transactions', pairBefore, this.data.transactions, 'id');
     });
     this.emit();
   }
@@ -174,10 +181,9 @@ class Store {
   /** Adds new rows, skipping duplicates. Returns how many were added and skipped. */
   async importTransactions(rows: Omit<Transaction, 'id' | 'createdAt' | 'importHash'>[]) {
     let added = 0;
-    let skipped = 0;
+    const { fresh, skipped } = freshRows(this.data, rows);
     const ids: string[] = [];
-    for (const r of rows) {
-      if (isDuplicate(this.data, r)) { skipped++; continue; }
+    for (const r of fresh) {
       const t: Transaction = { ...r, id: newId('tx'), createdAt: nowIso(), importHash: importHash(r.accountId, r.date, r.amountCents, r.description) };
       if (t.kind === 'expense') { t.toSort = true; t.potAccountId = this.guessPot(t.accountId, t.category); }
       await this.put('transactions', t, this.data.transactions, 'id');
@@ -207,6 +213,16 @@ class Store {
    */
   async applyPlaid(rows: (Omit<Transaction, 'id' | 'createdAt'> & { pendingPlaidId?: string | null })[], removedPlaidIds: string[]) {
     let n = 0;
+    // Removals first: when a pending charge posts under a new id, the entry you logged is freed from the old id
+    // and can link to the posted one, instead of the posted charge being added as a second copy.
+    // A removed pending charge that a posted row names is kept, so the posted row can replace it in place.
+    const replaced = new Set(rows.map((r) => r.pendingPlaidId).filter(Boolean));
+    for (const pid of removedPlaidIds) {
+      if (replaced.has(pid)) continue;
+      const t = this.data.transactions.find((x) => x.plaidTxnId === pid);
+      if (t && t.source === 'plaid') await this.drop('transactions', this.data.transactions, 'id', t.id);
+      else if (t) await this.put('transactions', { ...t, plaidTxnId: null }, this.data.transactions, 'id');
+    }
     for (const { pendingPlaidId, ...r } of rows) {
       const existing = this.data.transactions.find((x) => x.plaidTxnId && (x.plaidTxnId === r.plaidTxnId || (pendingPlaidId && x.plaidTxnId === pendingPlaidId)));
       if (existing) {
@@ -224,11 +240,6 @@ class Store {
       const t: Transaction = { ...r, id: newId('tx'), createdAt: nowIso(), toSort: r.kind === 'expense' && r.amountCents < 0, potAccountId: r.kind === 'expense' ? this.guessPot(r.accountId, r.category) : null };
       await this.put('transactions', t, this.data.transactions, 'id');
       n++;
-    }
-    for (const pid of removedPlaidIds) {
-      const t = this.data.transactions.find((x) => x.plaidTxnId === pid);
-      if (t && t.source === 'plaid') await this.drop('transactions', this.data.transactions, 'id', t.id);
-      else if (t) await this.put('transactions', { ...t, plaidTxnId: null }, this.data.transactions, 'id');
     }
     this.emit();
     return n;

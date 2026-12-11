@@ -26,9 +26,12 @@ export function latestCheckin(data: BudgetData, accountId: string, onOrBefore?: 
 }
 
 /** Does this transaction move the balance after the given check-in? */
-function countsAfter(t: Transaction, c: Checkin): boolean {
+function countsAfter(t: Transaction, c: Checkin, closeIds?: Set<string>): boolean {
   if (t.checkinId === c.id) return false; // the check-in's own adjustment is already in the bank figure
   if (t.date > c.date) return true;
+  // A month close is dated on the month's last day but made later, and you move the money at the bank after that.
+  // So it counts until a check-in made after the close.
+  if (closeIds?.has(t.id)) return t.createdAt > c.createdAt;
   if (t.date === c.date) return t.createdAt > c.createdAt && t.kind !== 'adjustment';
   return false;
 }
@@ -45,7 +48,8 @@ export interface Balance {
 export function accountBalance(data: BudgetData, accountId: string, asOf?: Day): Balance {
   const c = latestCheckin(data, accountId, asOf);
   const txs = data.transactions.filter((t) => t.accountId === accountId && (!asOf || t.date <= asOf));
-  const after = c ? txs.filter((t) => countsAfter(t, c)) : txs;
+  const closeIds = c && data.closes?.length ? new Set(data.closes.flatMap((x) => x.transferIds)) : undefined;
+  const after = c ? txs.filter((t) => countsAfter(t, c, closeIds)) : txs;
   const pendingCents = sum(after.filter((t) => t.pending).map((t) => t.amountCents));
   return {
     cents: (c ? c.bankCents : 0) + sum(after.map((t) => t.amountCents)),
@@ -569,6 +573,30 @@ export function isDuplicate(data: BudgetData, t: Pick<Transaction, 'accountId' |
   if (t.plaidTxnId && data.transactions.some((x) => x.plaidTxnId === t.plaidTxnId)) return true;
   const h = importHash(t.accountId, t.date, t.amountCents, t.description);
   return data.transactions.some((x) => (x.importHash ?? importHash(x.accountId, x.date, x.amountCents, x.description)) === h);
+}
+
+/**
+ * Which imported rows are new. Each row already here cancels one matching row in the file, so importing the same file
+ * twice adds nothing, while two real same-day purchases of the same amount in one file are both kept.
+ */
+export function freshRows<T extends Pick<Transaction, 'accountId' | 'date' | 'amountCents' | 'description' | 'plaidTxnId'>>(data: BudgetData, rows: T[]): { fresh: T[]; skipped: number } {
+  const have = new Map<string, number>();
+  const plaidIds = new Set<string>();
+  for (const x of data.transactions) {
+    const h = x.importHash ?? importHash(x.accountId, x.date, x.amountCents, x.description);
+    have.set(h, (have.get(h) ?? 0) + 1);
+    if (x.plaidTxnId) plaidIds.add(x.plaidTxnId);
+  }
+  const fresh: T[] = [];
+  let skipped = 0;
+  for (const r of rows) {
+    if (r.plaidTxnId && plaidIds.has(r.plaidTxnId)) { skipped++; continue; }
+    const h = importHash(r.accountId, r.date, r.amountCents, r.description);
+    const left = have.get(h) ?? 0;
+    if (left > 0) { have.set(h, left - 1); skipped++; continue; }
+    fresh.push(r);
+  }
+  return { fresh, skipped };
 }
 
 /** A compact plain-text picture of the month for the chat model. Numbers come from here, not from guesses. */

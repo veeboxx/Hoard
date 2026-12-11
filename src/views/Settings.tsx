@@ -274,10 +274,14 @@ function MapAccounts({ accounts, onClose }: { accounts: PlaidAccount[]; onClose:
         </div>
       ))}
       <div className="row"><span className="spacer" /><button className="btn primary" onClick={async () => {
+        const restart = new Set<string>();
         for (const p of accounts) {
           const a = data.accounts.find((x) => x.id === pick[p.account_id]);
+          if (a && a.plaidAccountId !== p.account_id) restart.add(p.item_id);
           if (a) await store.saveAccount({ ...a, plaidAccountId: p.account_id, plaidItemId: p.item_id });
         }
+        // A newly matched account gets its history: that bank's sync starts over, and charges already here are updated, not doubled.
+        for (const id of restart) await plaid.resetCursor(id).catch(() => {});
         onClose();
         act.syncNow();
       }}>Save and refresh</button></div>

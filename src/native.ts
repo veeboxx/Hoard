@@ -33,13 +33,17 @@ export async function chatSend(provider: string, model: string, baseUrl: string,
 // Plaid. The access tokens stay in the Keychain on the Rust side.
 export interface PlaidAccount { account_id: string; name: string; mask?: string | null; subtype?: string | null; current?: number | null; available?: number | null; item_id: string; institution?: string | null }
 export interface PlaidTxn { transaction_id: string; account_id: string; date: string; name: string; amount: number; pending: boolean; pending_transaction_id?: string | null; category?: string | null }
-export interface PlaidSync { added: PlaidTxn[]; modified: PlaidTxn[]; removed: string[] }
+export interface PlaidCursor { item_id: string; cursor: string | null }
+export interface PlaidSync { added: PlaidTxn[]; modified: PlaidTxn[]; removed: string[]; cursors: PlaidCursor[] }
 
 export const plaid = {
   linkToken: (env: string) => invoke<string>('plaid_link_token', { env }),
   exchange: (env: string, publicToken: string, institution: string | null) => invoke<PlaidAccount[]>('plaid_exchange', { env, publicToken, institution }),
   accounts: (env: string) => invoke<PlaidAccount[]>('plaid_accounts', { env }),
   sync: (env: string) => invoke<PlaidSync>('plaid_sync', { env }),
+  /** Saves where the sync got to. Call only after the transactions are stored. */
+  commit: (cursors: PlaidCursor[]) => invoke<void>('plaid_commit', { cursors }),
+  resetCursor: (itemId: string) => invoke<void>('plaid_reset_cursor', { itemId }),
   unlink: (itemId: string) => invoke<void>('plaid_unlink', { itemId }),
 };
 

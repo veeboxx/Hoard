@@ -75,7 +75,7 @@ describe('bank charges and what you logged', () => {
     const fun = acct(d, 'fun');
     const living = acct(d, 'living');
     const phone = (id: string, cents: number, accountId: string, date = DAY) =>
-      phoneTransaction(d, { amountCents: cents, stash: '', note: id, date }, { key: id, id, createdAt: '', category: 'Eating out' })!;
+      ({ ...phoneTransaction(d, { amountCents: cents, stash: '', note: id, date }, { key: id, id, createdAt: '', category: 'Eating out' })!, accountId });
     return { d, fun, living, phone };
   };
 

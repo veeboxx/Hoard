@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountBalance, adjustmentStats, billsForMonth, canIAfford, importHash, insights, isDuplicate, monthSummary, planFor, previewCheckin, unsettledMoves } from './budget';
+import { accountBalance, adjustmentStats, billsForMonth, canIAfford, freshRows, importHash, insights, isDuplicate, monthSummary, planFor, previewCheckin, unsettledMoves } from './budget';
 import { buildCheckin, buildSettle } from './ops';
 import { sampleData } from './sample';
 import { fmt, fmtExact, toCents } from './money';
@@ -166,6 +166,15 @@ describe('imports', () => {
     data.transactions.push(p);
     expect(isDuplicate(data, { accountId: 'acc_fun', date: '2026-01-01', amountCents: 1, description: 'x', plaidTxnId: 'abc' })).toBe(true);
     expect(importHash('a', DAY, 1, 'Hello, World!')).toBe('a|2026-12-11|1|hello world');
+  });
+
+  it('keeps two real same-day purchases in one file, and adds nothing when the file comes in again', () => {
+    const data = sampleData(DAY);
+    const row = { accountId: 'acc_living', date: '2026-12-03', amountCents: -450, description: 'STARBUCKS #123', plaidTxnId: null };
+    const first = freshRows(data, [row, { ...row }]);
+    expect(first).toEqual({ fresh: [row, row], skipped: 0 });
+    data.transactions.push(...first.fresh.map((r, i) => ({ ...r, id: 'sb' + i, category: 'Eating out', kind: 'expense' as const, source: 'csv' as const, pending: false, estimated: false, importHash: importHash(r.accountId, r.date, r.amountCents, r.description), createdAt: '' })));
+    expect(freshRows(data, [row, { ...row }, { ...row }])).toMatchObject({ skipped: 2, fresh: [row] });
   });
 });
 

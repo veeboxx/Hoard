@@ -110,3 +110,12 @@ describe('receipt splits', () => {
     expect(t).toMatchObject({ id: 'new', source: 'receipt', amountCents: -1870, date: DAY, potAccountId: 'acc_fun', category: 'Books', splits: null });
   });
 });
+
+describe('receipt lines that look like totals or discounts', () => {
+  it('keeps an item whose name starts with card, and a quantity after a list bullet', () => {
+    const r = parseReceipt('- Card game 12.99\n- 2 bananas 1.50\n- bread 3.00\n- Coupon -$1.00\n- Total 16.49', DAY);
+    expect(r.items.map((i) => [i.name, i.cents])).toEqual([['Card game', 1299], ['2 bananas', 150], ['bread', 300], ['Coupon', -100]]);
+    expect(r.totalCents).toBe(1649);
+  });
+});
+

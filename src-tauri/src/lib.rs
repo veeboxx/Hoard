@@ -334,6 +334,8 @@ pub fn run() {
             plaid::plaid_exchange,
             plaid::plaid_accounts,
             plaid::plaid_sync,
+            plaid::plaid_commit,
+            plaid::plaid_reset_cursor,
             plaid::plaid_unlink,
         ])
         .run(tauri::generate_context!())

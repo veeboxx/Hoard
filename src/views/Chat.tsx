@@ -30,6 +30,13 @@ function localAnswer(q: string, data: ReturnType<typeof useData>, day: string): 
   return [a.answer, ...a.tradeoffs.map((t) => `• ${t}`), a.caution ?? ''].filter(Boolean).join('\n');
 }
 
+/** The last few turns, starting on a question: models want the first message to be the person's. */
+function recent(turns: ChatTurn[], max = 12): ChatTurn[] {
+  const r = turns.slice(-max);
+  while (r.length && r[0].role !== 'user') r.shift();
+  return r;
+}
+
 export function Chat() {
   const data = useData();
   const { day, act } = useApp();
@@ -59,7 +66,7 @@ export function Chat() {
     }
     setBusy(true);
     try {
-      const reply = await chatSend(provider, data.settings.aiModel, data.settings.aiBaseUrl, `${SYSTEM}\n\nSnapshot of the month, from the app's own math:\n${chatContext(data, day)}`, next.slice(-12));
+      const reply = await chatSend(provider, data.settings.aiModel, data.settings.aiBaseUrl, `${SYSTEM}\n\nSnapshot of the month, from the app's own math:\n${chatContext(data, day)}`, recent(next));
       setLog([...next, { role: 'assistant', content: reply.trim() }]);
     } catch (e) {
       const fallback = localAnswer(question, data, day);

@@ -50,9 +50,11 @@ export function TxSheet({ id, prefill, split: startSplit, onClose }: { id?: stri
       onClose();
       return;
     }
-    const signed = kind === 'income' || (kind === 'adjustment' && (existing?.amountCents ?? 0) > 0) ? total : -total;
+    // An edit keeps the sign it had: a refund stays money in, and the receiving side of a transfer stays positive.
+    const sign = existing ? (existing.amountCents > 0 ? 1 : -1) : kind === 'income' ? 1 : -1;
+    const signed = sign * total;
     const splits: Split[] | null = splitting && kind === 'expense'
-      ? lines.filter((l) => l.cents > 0).map((l) => ({ category: l.category, potAccountId: l.pot === acct ? null : l.pot, amountCents: -l.cents }))
+      ? lines.filter((l) => l.cents > 0).map((l) => ({ category: l.category, potAccountId: l.pot === acct ? null : l.pot, amountCents: sign * l.cents }))
       : null;
     const t: Transaction = {
       ...(existing ?? { id: newId('tx'), source: 'manual', createdAt: nowIso() } as Transaction),

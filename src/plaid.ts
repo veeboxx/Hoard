@@ -55,6 +55,7 @@ export async function syncAll(env: string): Promise<{ added: number }> {
   const res = await plaid.sync(env);
   const rows = [...res.added, ...res.modified].filter((t) => map.has(t.account_id)).map((t) => toTx(t, map.get(t.account_id)!));
   const added = await store.applyPlaid(rows, res.removed);
+  await plaid.commit(res.cursors);
   const accts = await plaid.accounts(env);
   const day = today();
   for (const a of accts) {

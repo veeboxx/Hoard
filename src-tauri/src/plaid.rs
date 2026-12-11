@@ -43,6 +43,15 @@ pub struct Sync {
     added: Vec<Txn>,
     modified: Vec<Txn>,
     removed: Vec<String>,
+    /// Where each item's sync got to. Saved by plaid_commit only after the app has stored these transactions,
+    /// so a failed save fetches the same batch again next time instead of losing it.
+    cursors: Vec<Cursor>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct Cursor {
+    item_id: String,
+    cursor: Option<String>,
 }
 
 fn host(env: &str) -> Result<&'static str, String> {
@@ -210,15 +219,37 @@ pub async fn plaid_sync(app: tauri::AppHandle, env: String) -> Result<Sync, Stri
                     break;
                 }
             }
-            item.cursor = cursor;
+            out.cursors.push(Cursor { item_id: item.item_id.clone(), cursor });
             out.added.extend(batch.added);
             out.modified.extend(batch.modified);
             out.removed.extend(batch.removed);
             break;
         }
     }
-    save_items(&app, &items)?;
     Ok(out)
+}
+
+/// Saves the sync positions from plaid_sync, once its transactions are safely stored.
+#[tauri::command]
+pub fn plaid_commit(app: tauri::AppHandle, cursors: Vec<Cursor>) -> Result<(), String> {
+    let mut items = load_items(&app)?;
+    for c in cursors {
+        if let Some(item) = items.iter_mut().find(|i| i.item_id == c.item_id) {
+            item.cursor = c.cursor;
+        }
+    }
+    save_items(&app, &items)
+}
+
+/// Starts an item's sync over from the beginning, so an account that was just matched to a stash gets its history.
+/// Charges already in Hoard are matched by their Plaid id and updated in place, never added twice.
+#[tauri::command]
+pub fn plaid_reset_cursor(app: tauri::AppHandle, item_id: String) -> Result<(), String> {
+    let mut items = load_items(&app)?;
+    for item in items.iter_mut().filter(|i| i.item_id == item_id) {
+        item.cursor = None;
+    }
+    save_items(&app, &items)
 }
 
 #[tauri::command]

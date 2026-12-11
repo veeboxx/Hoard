@@ -55,7 +55,7 @@ export function App() {
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), toast.undo ? 6000 : 3200); return () => clearTimeout(t); }, [toast]);
 
   // Today's spending room in the Mac menu bar, when that feature is on.
-  const room = data.settings.features.menuBar && data.accounts.length ? menuBarRoom(data, day) : null;
+  const room = useMemo(() => (data.settings.features.menuBar && data.accounts.length ? menuBarRoom(data, day) : null), [data, day]);
   useEffect(() => { setMenuBarRoom(room?.title ?? null, room?.tooltip).catch(() => {}); }, [room?.title, room?.tooltip]);
 
   const showToast = useCallback((msg: string, undo = false) => setToast({ msg, undo, n: Date.now() }), []);
@@ -85,12 +85,14 @@ export function App() {
 
   const linked = data.accounts.some((a) => a.plaidAccountId);
   const syncing$ = useRef(false);
+  const lastSync$ = useRef(0);
   const syncNow = useCallback(async (quiet = false) => {
     if (!isTauri || syncing$.current || !store.data.accounts.some((a) => a.plaidAccountId)) return;
     syncing$.current = true; setSyncing(true);
     try {
       const r = await syncAll(store.data.settings.plaidEnv);
       setLastSync(new Date().toISOString());
+      lastSync$.current = Date.now();
       if (!quiet || r.added) showToast(r.added ? `${r.added} new ${r.added === 1 ? 'charge' : 'charges'} to sort` : 'Balances are up to date');
     } catch (e) {
       if (!quiet) showToast(`Bank refresh didn't work: ${String(e).replace(/^Error:\s*/, '')}`);
@@ -102,7 +104,8 @@ export function App() {
     if (!linked || !data.settings.plaidAutoMinutes) return;
     syncNow(true);
     const t = setInterval(() => syncNow(true), data.settings.plaidAutoMinutes * 60_000);
-    const onFocus = () => { if (!lastSync || Date.now() - new Date(lastSync).getTime() > 10 * 60_000) syncNow(true); };
+    // Coming back to the window refreshes at most once every ten minutes. The ref holds the latest time, not the one from setup.
+    const onFocus = () => { if (Date.now() - lastSync$.current > 10 * 60_000) syncNow(true); };
     window.addEventListener('focus', onFocus);
     return () => { clearInterval(t); window.removeEventListener('focus', onFocus); };
     // eslint-disable-next-line react-hooks/exhaustive-deps

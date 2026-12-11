@@ -98,3 +98,19 @@ describe('month close-out', () => {
     expect(monthSummary(sampleData(DAY), DAY).living.availableCents).toBe(51400);
   });
 });
+
+describe('a close made after a check-in in the new month', () => {
+  it('still moves the balances until a later check-in shows the money moved', () => {
+    const base = sampleData(DAY);
+    base.checkins.push({ id: 'cl', accountId: 'acc_living', date: '2027-01-02', bankCents: 30000, expectedCents: 30000, diffCents: 0, status: 'within', createdAt: '2027-01-02T09:00:00.000Z' });
+    const p = closePreview(base, '2026-12');
+    const { close, transfers } = buildClose(p, 'sweep', 'rollover', '2027-01-05T09:00:00.000Z');
+    const data = { ...base, transactions: [...base.transactions, ...transfers], closes: [...base.closes, close] };
+    const swept = p.living.leftoverCents;
+    expect(swept).toBeGreaterThan(0);
+    expect(accountBalance(data, 'acc_living', '2027-01-05').cents).toBe(30000 - swept);
+    // After the money moves at the bank, the next check-in already includes it, so it isn't taken off twice.
+    data.checkins.push({ id: 'cl2', accountId: 'acc_living', date: '2027-01-06', bankCents: 30000 - swept, expectedCents: 30000 - swept, diffCents: 0, status: 'within', createdAt: '2027-01-06T09:00:00.000Z' });
+    expect(accountBalance(data, 'acc_living', '2027-01-06').cents).toBe(30000 - swept);
+  });
+});

@@ -203,9 +203,12 @@ export function parseReceipt(text: string, todayDay: Day, opts: { defaultRole?: 
     }
     if (/^(sub ?total)\b/.test(low)) { subtotalGiven = amt.cents; continue; }
     if (/\b(sales )?tax\b/.test(low) && low.split(' ').length <= 3) { taxCents += amt.cents; continue; }
-    if (/^(total|grand total|amount|paid|charged|card|balance)\b|\btotal$/.test(low)) { totalCents = amt.cents; continue; }
+    // Only a line that is just a total label counts, so "Card game 12.99" stays an item.
+    if (/^(total|grand total|amount|amount paid|amount due|paid|charged|balance|balance due|card total|total paid|total due)$|\btotal$/.test(low)) { totalCents = amt.cents; continue; }
     if (/\b(bag fee|fee|tip|delivery|service charge|deposit|crv)\b/.test(low)) { fees.push(amt.cents); continue; }
-    const discount = /\b(discount|coupon|savings|promo|off|circle|rewards?)\b/.test(low) || /^-/.test(raw.trim()) && /-\s*\$?\d/.test(raw);
+    // A minus sign on the price itself ("Coupon -$2"), not the list bullet in front of a quantity ("- 2 bananas 1.50").
+    const unbulleted = raw.trim().replace(/^[-*•]\s+/, '');
+    const discount = /\b(discount|coupon|savings|promo|off|circle|rewards?)\b/.test(low) || /(?:^|\s)-\$?\d/.test(unbulleted);
     const name = label.replace(/^(at|from)\s+\S+\s*/i, '') || 'Item';
     const category = h.category ?? itemCategory(name, merchant);
     const role = h.role ?? roleForCategory(category) ?? opts.defaultRole ?? 'living';

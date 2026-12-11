@@ -149,7 +149,8 @@ export function Celebrations() {
     const r = milestoneCheck(data, day);
     if (r.changed) store.saveSettings({ ...store.data.settings, celebrated: r.celebrated });
     if (r.celebrate.length) setShown(r.celebrate[r.celebrate.length - 1]);
-  }, [data.goals, data.transactions, data.checkins, on, day]); // eslint-disable-line react-hooks/exhaustive-deps
+    // The store edits its lists in place, so watch the whole snapshot, which is new after every change.
+  }, [data, on, day]);
   useEffect(() => {
     if (!shown) return;
     const t = setTimeout(() => setShown(null), 5200);
