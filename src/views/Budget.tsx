@@ -7,6 +7,7 @@ import { newId } from '../core/ops';
 import { store, useData } from '../store';
 import { Field, Icon, MoneyInput, Seg, Sheet } from '../ui/kit';
 import { useApp } from '../ui/ctx';
+import { CloseSheet } from './CloseSheet';
 
 const monthlyCost = (b: Bill) => (b.frequency === 'yearly' ? Math.round(b.amountCents / 12) : b.amountCents);
 
@@ -33,9 +34,9 @@ export function Budget() {
         <div className="row" style={{ marginBottom: 12 }}>
           <h3 style={{ margin: 0 }}>Monthly plan</h3>
           <span className="spacer" />
-          <button className="icon-btn" onClick={() => setMonth(addMonths(month, -1))}>‹</button>
+          <button className="icon-btn" onClick={() => setMonth(addMonths(month, -1))} aria-label="Previous month"><Icon name="chevL" className="icon-sm" /></button>
           <span style={{ minWidth: 96, textAlign: 'center' }}>From {monthName(month)}</span>
-          <button className="icon-btn" onClick={() => setMonth(addMonths(month, 1))}>›</button>
+          <button className="icon-btn" onClick={() => setMonth(addMonths(month, 1))} aria-label="Next month"><Icon name="chevR" className="icon-sm" /></button>
         </div>
         <div className="grid3">
           <Field label="Take-home pay"><MoneyInput cents={p.incomeCents} onChange={(c) => set('incomeCents', c)} /></Field>
@@ -63,8 +64,8 @@ export function Budget() {
             return (
               <div className="li tx" key={b.id} onClick={() => setBill(b)} style={{ gridTemplateColumns: '1fr auto auto' }}>
                 <div style={{ opacity: b.active ? 1 : 0.5 }}>
-                  <div>{b.name}{b.isEstimate && <span className="tag-est"> estimate</span>}{!b.active && <span className="pill" style={{ marginLeft: 6 }}>paused</span>}</div>
-                  <div className="faint small">{b.frequency === 'yearly' ? `Yearly, ${monthName(`2000-${String(b.dueMonth ?? 1).padStart(2, '0')}`)} ${b.dueDay}` : `Monthly on the ${ordinal(b.dueDay)}`}{d && `, ${d.status === 'paid' ? 'paid' : d.status === 'past-due' ? `was due ${shortDay(d.due)}` : `next ${shortDay(d.due)}`} this month`}</div>
+                  <div>{b.name}{b.isEstimate && <span className="tag-est">estimate</span>}{!b.active && <span className="pill" style={{ marginLeft: 6 }}>paused</span>}</div>
+                  <div className="faint small">{b.frequency === 'yearly' ? `Yearly, ${monthName(`2000-${String(b.dueMonth ?? 1).padStart(2, '0')}`)} ${b.dueDay}` : `Monthly on the ${ordinal(b.dueDay)}`}{d && ` · ${d.status === 'paid' ? 'paid this month' : d.status === 'past-due' ? `was due ${shortDay(d.due)}` : `next on ${shortDay(d.due)}`}`}</div>
                 </div>
                 {d?.status === 'paid' ? <span className="pill good">Paid</span> : <span />}
                 <div className="num" style={{ textAlign: 'right', minWidth: 80 }}>{fmtExact(b.amountCents)}</div>
@@ -78,7 +79,7 @@ export function Budget() {
       <div className="cols">
         <div className="card">
           <h3>Category targets</h3>
-          <div className="faint small" style={{ marginBottom: 10 }}>Optional limits inside a pot, like keeping eating out under a number.</div>
+          <div className="faint small" style={{ marginBottom: 10 }}>Optional limits inside a stash, like keeping eating out under a number.</div>
           {Object.entries(targets).map(([c, v]) => (
             <div className="row" key={c} style={{ marginBottom: 8 }}>
               <span style={{ flex: 1 }}>{c}</span>
@@ -102,8 +103,46 @@ export function Budget() {
           </div>
         </div>
       </div>
+      <Closes />
       {bill && <BillSheet bill={bill} onClose={() => setBill(null)} />}
       {goal && <GoalSheet goal={goal} onClose={() => setGoal(null)} />}
+    </div>
+  );
+}
+
+/** Past close-outs, with the default for leftovers and a way to take a close back. */
+function Closes() {
+  const data = useData();
+  const { day, act } = useApp();
+  const [closing, setClosing] = useState<string | null>(null);
+  const cur = monthOf(day);
+  const open = [addMonths(cur, -1), cur].filter((m) => !data.closes.some((c) => c.month === m));
+  const list = [...data.closes].sort((a, b) => b.month.localeCompare(a.month)).slice(0, 12);
+  const potWord = (left: number, action: string) => (left < 0 ? `${fmt(-left)} over, carried` : action === 'rollover' ? `${fmt(left)} rolled over` : `${fmt(left)} to savings`);
+  return (
+    <div className="card">
+      <div className="row" style={{ marginBottom: 6 }}>
+        <h3 style={{ margin: 0 }}>Month close-outs</h3>
+        <span className="spacer" />
+        {open.map((m) => <button key={m} className="btn ghost" onClick={() => setClosing(m)}>Close {monthName(m)}</button>)}
+      </div>
+      <div className="row" style={{ marginBottom: 10 }}>
+        <span className="faint small" style={{ flex: 1 }}>At month end, Main's extra moves to Savings. Stash leftovers can roll over or move too; you can change it each time.</span>
+        <Seg value={data.settings.rollover ? 'rollover' : 'sweep'} onChange={(v) => store.saveSettings({ ...data.settings, rollover: v === 'rollover' })} options={[['sweep', 'Leftovers to savings'], ['rollover', 'Roll over']]} />
+      </div>
+      <div className="list">
+        {list.map((c) => {
+          const total = c.mainSweepCents + (c.livingAction === 'sweep' ? Math.max(0, c.livingLeftoverCents) : 0) + (c.funAction === 'sweep' ? Math.max(0, c.funLeftoverCents) : 0);
+          return (
+            <div className="li" key={c.month}>
+              <div><div>{monthName(c.month)}: {fmt(total)} to Savings</div><div className="faint small">Living {potWord(c.livingLeftoverCents, c.livingAction)}. Fun {potWord(c.funLeftoverCents, c.funAction)}.</div></div>
+              <button className="btn ghost" onClick={async () => { await store.reopenMonth(c.month); act.toast(`${monthName(c.month)} reopened`); }}>Reopen</button>
+            </div>
+          );
+        })}
+        {!list.length && <div className="muted">No months closed yet.</div>}
+      </div>
+      {closing && <CloseSheet month={closing} onClose={() => setClosing(null)} />}
     </div>
   );
 }

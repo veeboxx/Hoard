@@ -37,7 +37,21 @@ Pick **Set up my four accounts** or **Explore a sample month**. Then open Budget
 3. Switch to **Production** when your Plaid account is approved for it. Some banks use OAuth and need a redirect URI and approval set in your Plaid dashboard first.
 4. Click **Link a bank**, then match each bank account to Main, Living, Fun or Savings.
 
-Balances refresh when the app opens, every 30 minutes (change it in Settings), and when you come back to the window. New charges land in **To sort** with a guessed pot. One tap confirms or swaps it, and **Split** handles a mixed receipt like groceries plus a game.
+Balances refresh when the app opens, every 30 minutes (change it in Settings), and when you come back to the window. New charges land in **To sort** with a guessed stash. One tap confirms or swaps it, and **Split** handles a mixed receipt like groceries plus a game.
+
+## Close out the month
+
+Near month end, and up to the 15th of the next month, Today offers **Close {Month}**. It shows what moves to Savings: Main's extra above the buffer, plus each stash's leftover if you choose **To savings** instead of **Roll over**. An overspent stash is never swept; the shortfall comes off next month. Closing records the moves so the books match; the bank transfers are still yours to make. Budget & bills keeps the history, with **Reopen** if you change your mind.
+
+## Receipts
+
+**Receipt** on Transactions (or File > Import Receipt…, ⌘⇧R) takes a dictated receipt or a Markdown note, lists each item with a guessed stash and category, and spreads the tax across them to the cent. If a bank charge with the same total is already there, it splits that charge instead of adding a second one.
+
+For Siri, add a second Shortcut: **Dictate Text**, then **Run Shell Script** with `receipt "$1"` (Settings > Siri shows the full line). Say something like "Target, groceries 54.20, Zelda 69.99, tax 8.31". The receipt waits in **To sort** until you check it.
+
+## Obsidian
+
+File > Export to Obsidian… (⌘⇧E), or Settings > Data, writes one Markdown note per month (stashes, savings, bills, categories and every transaction by day) plus a `Hoard.md` index. Pick a folder inside your vault; exporting again updates the same notes.
 
 ## Ask your budget (chat)
 
@@ -45,7 +59,7 @@ In Settings > Chat model, add an Anthropic or OpenAI key (kept in the Keychain),
 
 ## Use it from Claude (MCP)
 
-Settings > Claude shows a config block with the right paths filled in. Paste it into Claude Desktop's config under `mcpServers`, then restart Claude. It's read-only: Claude can see your month, bills and goals but can't change anything.
+Settings > Claude shows a config block with the right paths filled in. Paste it into Claude Desktop's config under `mcpServers`, then restart Claude. It's read-only: Claude can see your month, stashes, bills and goals but can't change anything.
 
 ## Siri
 
@@ -60,6 +74,7 @@ Settings > Siri shows the exact script. In the Shortcuts app:
 
 - Database: `~/Library/Application Support/local.hoard.app/hoard.db`
 - Secrets: Keychain, under `local.hoard.app`
+- Receipts from Siri: a `receipts` folder next to the database; imported ones move to `receipts/imported`.
 - Backups: Settings > Data exports JSON and CSV.
 
 ## For developers

@@ -13,6 +13,7 @@ export const TABLES = {
   bills: { table: 'bills', key: 'id', fields: [['id', 'text'], ['name', 'text'], ['amountCents', 'int'], ['isEstimate', 'bool'], ['dueDay', 'int'], ['frequency', 'text'], ['dueMonth', 'opt'], ['accountId', 'text'], ['active', 'bool']] },
   transactions: { table: 'transactions', key: 'id', fields: [['id', 'text'], ['accountId', 'text'], ['date', 'text'], ['amountCents', 'int'], ['description', 'text'], ['category', 'text'], ['kind', 'text'], ['source', 'text'], ['pending', 'bool'], ['estimated', 'bool'], ['billId', 'opt'], ['checkinId', 'opt'], ['pairId', 'opt'], ['plaidTxnId', 'opt'], ['importHash', 'opt'], ['note', 'opt'], ['potAccountId', 'opt'], ['splits', 'json'], ['settlesId', 'opt'], ['toSort', 'bool'], ['createdAt', 'text']] },
   checkins: { table: 'checkins', key: 'id', fields: [['id', 'text'], ['accountId', 'text'], ['date', 'text'], ['bankCents', 'int'], ['expectedCents', 'int'], ['diffCents', 'int'], ['status', 'text'], ['auto', 'bool'], ['createdAt', 'text']] },
+  closes: { table: 'month_closes', key: 'month', fields: [['month', 'text'], ['date', 'text'], ['mainSweepCents', 'int'], ['livingLeftoverCents', 'int'], ['funLeftoverCents', 'int'], ['livingAction', 'text'], ['funAction', 'text'], ['transferIds', 'json'], ['closedAt', 'text']] },
   goals: { table: 'goals', key: 'id', fields: [['id', 'text'], ['name', 'text'], ['targetCents', 'int'], ['accountId', 'text'], ['startingCents', 'int']] },
 } satisfies Record<string, TableSpec>;
 
@@ -71,6 +72,7 @@ export function dataFromRows(rows: Record<TableName, Record<string, unknown>[]>,
     transactions: conv('transactions'),
     checkins: conv('checkins'),
     goals: conv('goals'),
+    closes: rows.closes ? conv<import('./types').MonthClose>('closes').map((c) => ({ ...c, transferIds: c.transferIds ?? [] })) : [],
     settings: settingsFrom(settingsRows),
   };
 }

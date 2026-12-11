@@ -14,6 +14,7 @@ export interface Actions {
   splitTx: (id: string) => void;
   checkIn: (accountId?: string) => void;
   importCsv: () => void;
+  receipt: (note?: { text: string; name?: string }) => void;
   settings: (section?: string) => void;
   go: (v: ViewId) => void;
   toast: (msg: string, undo?: boolean) => void;

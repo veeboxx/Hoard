@@ -153,6 +153,8 @@ export interface Pot {
   availableCents: Cents;
   basis: 'checked' | 'estimated';
   perDayCents: Cents;
+  /** Carried in from last month's close: a rolled-over leftover, or an overspend that comes off this month. */
+  carryInCents: Cents;
   spentShare: number; // 0..1+ of allowance
   paceShare: number; // share of month elapsed
   pace: 'on' | 'under' | 'ahead' | 'over';
@@ -173,13 +175,24 @@ export function clock(todayDay: Day): MonthClock {
   return { month, day, daysInMonth: dim, daysLeft: dim - day };
 }
 
+/** Leftover carried into `month` from the close of the month before: rollovers, and any overspend. */
+export function carryInCents(data: BudgetData, role: 'living' | 'fun', month: Month): Cents {
+  const c = (data.closes ?? []).find((x) => x.month === addMonths(month, -1));
+  if (!c) return 0;
+  const left = role === 'living' ? c.livingLeftoverCents : c.funLeftoverCents;
+  const action = role === 'living' ? c.livingAction : c.funAction;
+  if (left < 0) return left;
+  return action === 'rollover' ? left : 0;
+}
+
 export function potStatus(data: BudgetData, role: 'living' | 'fun', todayDay: Day): Pot {
   const k = clock(todayDay);
   const plan = planFor(data, k.month);
   const account = accountByRole(data, role);
   const allowance = role === 'living' ? plan.livingCents : plan.funCents;
   const spent = account ? spentIn(data, account.id, k.month) : 0;
-  let available = allowance - spent;
+  const carry = carryInCents(data, role, k.month);
+  let available = allowance + carry - spent;
   let basis: 'checked' | 'estimated' = 'estimated';
   if (account) {
     const c = latestCheckin(data, account.id, todayDay);
@@ -202,6 +215,7 @@ export function potStatus(data: BudgetData, role: 'living' | 'fun', todayDay: Da
     spentCents: spent,
     availableCents: available,
     basis,
+    carryInCents: carry,
     perDayCents: divCents(Math.max(available, 0), Math.max(k.daysLeft, 1)),
     spentShare,
     paceShare,
@@ -528,7 +542,7 @@ export function insights(data: BudgetData, todayDay: Day): Insight[] {
     for (const [cat, spent] of now) {
       const a = avg.get(cat) ?? 0;
       if (a >= 5000 && k.day >= 7 && spent * scale > a * 1.3) {
-        out.push({ id: `pace-${cat}`, title: `${cat} is running ahead of usual`, body: `${fmt(spent)} so far this month, against a usual ${fmt(a)} for a whole month.` });
+        out.push({ id: `pace-${cat}`, title: `${cat} is running ahead of usual`, body: `${fmt(spent)} so far. At this pace it would be about ${fmt(Math.round(spent * scale))} by month end, against a usual ${fmt(a)}.` });
       }
     }
   }
@@ -564,10 +578,12 @@ export function chatContext(data: BudgetData, todayDay: Day): string {
   lines.push(`Today: ${todayDay}. ${s.clock.daysLeft} days left in ${monthName(s.clock.month)}.`);
   lines.push(`Headline: ${s.headline} ${s.subline}`);
   for (const p of [s.living, s.fun]) {
-    lines.push(`${p.name}: allowance ${fmt(p.allowanceCents)}, spent ${fmt(p.spentCents)}, available ${fmt(p.availableCents)} (${p.basis}), ${fmt(p.perDayCents)} a day, pace ${p.pace}.`);
+    lines.push(`${p.name}: allowance ${fmt(p.allowanceCents)}${p.carryInCents ? `, carried from last month ${fmt(p.carryInCents)}` : ''}, spent ${fmt(p.spentCents)}, available ${fmt(p.availableCents)} (${p.basis}), ${fmt(p.perDayCents)} a day, pace ${p.pace}.`);
   }
   lines.push(`Main checking projection: ${s.main.lines.map((l) => `${l.label} ${fmt(l.cents)} [${l.kind}]`).join('; ')}. Month end ${fmt(s.main.projectedEndCents)}, buffer ${fmt(s.main.bufferCents)}, savings move ${fmt(s.main.sweepCents)} vs plan ${fmt(s.main.planSavingsCents)}.`);
   lines.push(`Bills: ${s.bills.map((b) => `${b.bill.name} ${fmt(b.bill.amountCents)} due ${b.due} ${b.status}`).join('; ') || 'none'}.`);
+  const lastClose = [...(data.closes ?? [])].sort((a, b) => b.month.localeCompare(a.month))[0];
+  if (lastClose) lines.push(`Last month closed: ${monthName(lastClose.month)}, ${fmt(lastClose.mainSweepCents)} from Main to savings, Living leftover ${fmt(lastClose.livingLeftoverCents)} (${lastClose.livingAction}), Fun leftover ${fmt(lastClose.funLeftoverCents)} (${lastClose.funAction}).`);
   for (const g of s.goals) lines.push(`Goal ${g.name}: ${fmt(g.savedCents)} of ${fmt(g.targetCents)}.`);
   lines.push(`Balances last checked: ${s.staleness.days === null ? 'never' : `${s.staleness.days} days ago`}.`);
   const cats = [...spendingByCategory(data, s.clock.month)].sort((a, b) => b[1] - a[1]).slice(0, 8);

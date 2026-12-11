@@ -106,6 +106,9 @@ export interface Goal {
   startingCents: Cents;
 }
 
+/** The look. Add new theme ids here and in ui/themes.ts. */
+export type ThemeId = 'quiet' | 'goblin';
+
 export interface Settings {
   staleDays: number;
   aiProvider: 'anthropic' | 'openai' | 'none';
@@ -120,7 +123,7 @@ export interface Settings {
   /** Animations: 'full' or 'reduced' (also follows the system's Reduce Motion). */
   motion: 'full' | 'reduced';
   /** Look: the calm default, or goblin mode with dice for dollars and a goblin in the sidebar. */
-  theme: 'quiet' | 'goblin';
+  theme: ThemeId;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -136,6 +139,22 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'quiet',
 };
 
+/** What happened when a month was closed out. One per month; undoing it removes its transfers. */
+export interface MonthClose {
+  month: Month;
+  /** The day the money moved: the month's last day. */
+  date: Day;
+  /** Main checking above the buffer, moved to savings. */
+  mainSweepCents: Cents;
+  livingLeftoverCents: Cents;
+  funLeftoverCents: Cents;
+  livingAction: 'rollover' | 'sweep';
+  funAction: 'rollover' | 'sweep';
+  /** The transfer transactions this close created, so it can be undone. */
+  transferIds: string[];
+  closedAt: string;
+}
+
 export interface BudgetData {
   accounts: Account[];
   plans: MonthPlan[];
@@ -143,6 +162,7 @@ export interface BudgetData {
   transactions: Transaction[];
   checkins: Checkin[];
   goals: Goal[];
+  closes: MonthClose[];
   settings: Settings;
 }
 

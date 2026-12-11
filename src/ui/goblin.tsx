@@ -72,7 +72,7 @@ function Character({ mood }: { mood: Mood }) {
 }
 
 function idleLine(headline: string, sweep: number, onTrack: boolean): string {
-  if (headline.includes('over by')) return 'Ooh. A pot is leaking. We patch it, no shame.';
+  if (headline.includes('over by')) return 'Ooh. A stash is leaking. We patch it, no shame.';
   if (!onTrack) return 'Savings looks a bit light. Small treasure still counts.';
   if (headline.startsWith("You're on track")) return `Hoard is safe. About ${fmt(Math.max(0, sweep))} to the vault this month.`;
   return 'Counting coins. Ask me if you can afford a shiny thing.';
@@ -86,7 +86,7 @@ export function GoblinCorner() {
   const data = useData();
   const { day } = useApp();
   const s = useMemo(() => (data.accounts.length ? monthSummary(data, day) : null), [data, day]);
-  const base = s ? idleLine(s.headline, s.main.sweepCents, s.main.onTrack) : 'A new hoard! Set up your four pots and I will guard them.';
+  const base = s ? idleLine(s.headline, s.main.sweepCents, s.main.onTrack) : 'A new hoard! Set up your four stashes and I will guard them.';
   const [mood, setMood] = useState<Mood>('idle');
   const [line, setLine] = useState(base);
   const timer = useRef<number>();

@@ -1,14 +1,16 @@
-// Hoard's read-only MCP server, and the command line the Siri Shortcut uses.
-// It opens the budget file read-only and answers with the same math as the app. It never writes.
+// Hoard's read-only MCP server, and the command line the Siri Shortcuts use.
+// It opens the budget file read-only and answers with the same math as the app. It never writes to it.
 //
 //   node hoard-mcp.mjs [--db path]                 MCP over stdio (Claude Desktop, Claude Code)
 //   node hoard-mcp.mjs [--db path] afford 70 fun   one answer, for Shortcuts
 //   node hoard-mcp.mjs [--db path] summary         today's headline
+//   node hoard-mcp.mjs [--db path] receipt <text>  saves a dictated receipt as a note in Hoard's receipts
+//                                                   folder (text can also come on stdin); the app imports it
 
 import { DatabaseSync } from 'node:sqlite';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -17,6 +19,7 @@ import { billsForMonth, canIAfford, insights, monthSummary, spendingByCategory, 
 import { fmt, fmtExact, toCents } from '../src/core/money';
 import { addMonths, monthName, monthOf, today, type Day } from '../src/core/dates';
 import type { BudgetData, Role } from '../src/core/types';
+import { parseReceipt, planReceipt } from '../src/core/receipt';
 
 const args = process.argv.slice(2);
 const dbFlag = args.indexOf('--db');
@@ -27,7 +30,10 @@ function load(): BudgetData {
   const db = new DatabaseSync(DB, { readOnly: true } as ConstructorParameters<typeof DatabaseSync>[1]);
   try {
     const rows = {} as Record<TableName, Record<string, unknown>[]>;
-    for (const n of Object.keys(TABLES) as TableName[]) rows[n] = db.prepare(`SELECT * FROM ${TABLES[n].table}`).all() as Record<string, unknown>[];
+    for (const n of Object.keys(TABLES) as TableName[]) {
+      // A table added by a newer version may not exist yet until the app has opened the file once.
+      try { rows[n] = db.prepare(`SELECT * FROM ${TABLES[n].table}`).all() as Record<string, unknown>[]; } catch { rows[n] = []; }
+    }
     const settings = db.prepare('SELECT key, value FROM settings').all() as { key: string; value: string }[];
     return dataFromRows(rows, settings);
   } finally {
@@ -73,8 +79,8 @@ async function serve() {
 
   server.registerTool('can_i_afford', {
     title: 'Can I afford it?',
-    description: 'Whether a purchase fits this month, from which pot, what it leaves per day, and trade-offs if it does not fit.',
-    inputSchema: { amount: z.number().positive().describe('Price in dollars'), pot: z.enum(POTS).default('fun').describe('Which account it would come from') },
+    description: 'Whether a purchase fits this month, from which stash, what it leaves per day, and trade-offs if it does not fit.',
+    inputSchema: { amount: z.number().positive().describe('Price in dollars'), pot: z.enum(POTS).default('fun').describe('Which stash it would come from: living, fun, savings or main') },
     annotations: { readOnlyHint: true },
   }, async ({ amount, pot }: { amount: number; pot: string }) => text(afford(String(amount), pot)));
 
@@ -127,7 +133,7 @@ async function serve() {
     return text(out.join('\n'));
   });
 
-  server.registerTool('balances_and_goals', { title: 'Balances and goals', description: 'Each account balance with when it was last checked, savings goals, and pots that still owe each other for split receipts.', inputSchema: {}, annotations: { readOnlyHint: true } },
+  server.registerTool('balances_and_goals', { title: 'Balances and goals', description: 'Each account balance with when it was last checked, savings goals, and stashes that still owe each other for split receipts.', inputSchema: {}, annotations: { readOnlyHint: true } },
     async () => {
       const d = load();
       const day = today();
@@ -147,12 +153,33 @@ async function serve() {
   await mcp.connect(new StdioServerTransport());
 }
 
+/** Saves the receipt as a Markdown note for the app to import. The budget file itself is never touched. */
+function saveReceipt(words: string[]): string {
+  let body = words.join(' ').trim();
+  if (!body && !process.stdin.isTTY) body = readFileSync(0, 'utf8').trim();
+  if (!body) return 'Say the store, each item with its price, and the total, like: Target, groceries 42.18, Zelda 59.99 for fun, total 110.57.';
+  if (body.length > 20000) return 'That receipt is too long to save.';
+  const day = today();
+  const r = parseReceipt(body, day);
+  if (!r.items.length) return "I didn't hear any prices. Say each item with its price, like Zelda 59.99.";
+  const dir = join(dirname(DB), 'receipts');
+  mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  writeFileSync(join(dir, `receipt-${stamp}.md`), `---\ndate: ${r.date ?? day}\nsource: siri\n---\n${body}\n`, { flag: 'wx' });
+  const plan = planReceipt(r);
+  const byPot = (role: 'living' | 'fun') => -plan.splits.filter((x) => x.role === role).reduce((a, x) => a + x.amountCents, 0);
+  const parts = [byPot('fun') && `${fmtExact(byPot('fun'))} to Fun`, byPot('living') && `${fmtExact(byPot('living'))} to Living`].filter(Boolean).join(' and ');
+  const where = r.merchant ? ` from ${r.merchant}` : '';
+  return `Saved the ${fmtExact(r.totalCents)} receipt${where}: ${parts}. It's waiting in Hoard to sort.${r.warnings.length ? ' ' + r.warnings[0] : ''}`;
+}
+
 async function main() {
   const [cmd, ...rest] = args;
   try {
     if (cmd === 'afford') { console.log(afford(rest[0] ?? '', rest[1] ?? 'fun')); return; }
     if (cmd === 'summary') { console.log(summaryText()); return; }
-    if (cmd === 'help' || cmd === '--help') { console.log('Usage: hoard-mcp.mjs [--db file] [afford <amount> <fun|living|savings> | summary]'); return; }
+    if (cmd === 'receipt') { console.log(saveReceipt(rest)); return; }
+    if (cmd === 'help' || cmd === '--help') { console.log('Usage: hoard-mcp.mjs [--db file] [afford <amount> <fun|living|savings> | summary | receipt <what you bought>]'); return; }
   } catch (e) {
     console.log(String(e instanceof Error ? e.message : e));
     process.exitCode = 1;

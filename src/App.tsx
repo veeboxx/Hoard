@@ -15,8 +15,11 @@ import { Insights } from './views/Insights';
 import { Chat } from './views/Chat';
 import { TxSheet } from './views/TxSheet';
 import { ImportSheet } from './views/ImportSheet';
-import { SettingsSheet } from './views/Settings';
 import { GoblinCorner } from './ui/goblin';
+import { applyTheme } from './ui/themes';
+import { ReceiptSheet } from './views/ReceiptSheet';
+import { refreshReceipts, useReceiptNotes } from './receipts';
+import { SettingsSheet, runObsidianExport } from './views/Settings';
 
 interface Layout { split: boolean; left: ViewId; right: ViewId; rightW: number }
 const LAYOUT_KEY = 'hoard-layout';
@@ -26,6 +29,7 @@ type Modal =
   | { k: 'tx'; id?: string; prefill?: Partial<Transaction>; split?: boolean }
   | { k: 'checkin'; accountId?: string }
   | { k: 'import' }
+  | { k: 'receipt'; text?: string; name?: string }
   | { k: 'settings'; section?: string };
 
 const VIEW_COMPONENT: Record<ViewId, () => JSX.Element> = { today: Today, inbox: Inbox, transactions: Transactions, accounts: Accounts, budget: Budget, insights: Insights, chat: Chat };
@@ -44,10 +48,18 @@ export function App() {
   const [splitEntered, setSplitEntered] = useState(false);
 
   useEffect(() => { document.documentElement.classList.toggle('reduced', data.settings.motion === 'reduced'); }, [data.settings.motion]);
-  useEffect(() => { document.documentElement.classList.toggle('goblin', data.settings.theme === 'goblin'); }, [data.settings.theme]);
+  useEffect(() => { applyTheme(data.settings.theme); }, [data.settings.theme]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), toast.undo ? 6000 : 3200); return () => clearTimeout(t); }, [toast]);
 
   const showToast = useCallback((msg: string, undo = false) => setToast({ msg, undo, n: Date.now() }), []);
+
+  // Receipts dictated through the Siri Shortcut: look on open and whenever the window comes back.
+  const receiptNotes = useReceiptNotes();
+  useEffect(() => {
+    refreshReceipts();
+    window.addEventListener('focus', refreshReceipts);
+    return () => window.removeEventListener('focus', refreshReceipts);
+  }, []);
 
   const linked = data.accounts.some((a) => a.plaidAccountId);
   const syncing$ = useRef(false);
@@ -80,6 +92,7 @@ export function App() {
     splitTx: (id) => setModal({ k: 'tx', id, split: true }),
     checkIn: (accountId) => setModal({ k: 'checkin', accountId }),
     importCsv: () => setModal({ k: 'import' }),
+    receipt: (note) => setModal({ k: 'receipt', text: note?.text, name: note?.name }),
     settings: (section) => setModal({ k: 'settings', section }),
     go: (v) => setLayout({ left: v }),
     toast: showToast,
@@ -94,6 +107,8 @@ export function App() {
       if (id === 'new_tx') act.newTx();
       else if (id === 'checkin') act.checkIn();
       else if (id === 'import') act.importCsv();
+      else if (id === 'import_receipt') act.receipt();
+      else if (id === 'export_markdown') runObsidianExport(act);
       else if (id === 'settings') act.settings();
       else if (id === 'toggle_split') toggleSplit();
       else if (id === 'sync') act.syncNow();
@@ -118,7 +133,7 @@ export function App() {
   if (!store.ready) return <div className="welcome muted">Opening your budget…</div>;
   if (store.error) return <div className="welcome"><h1>Something's off</h1><p>{store.error}</p></div>;
 
-  const toSort = inbox(data).length;
+  const toSort = inbox(data).length + receiptNotes.length;
   const ctx = { day, act, syncing, lastSync };
   return (
     <div className="shell">
@@ -135,7 +150,7 @@ export function App() {
             <span className={`dot ${a.role}`} /><span>{a.name}</span><span className="amt num small">{fmt(accountBalance(data, a.id, day).cents)}</span>
           </div>
         ))}
-        {data.settings.theme === 'goblin' && <GoblinCorner />}
+        {data.settings.theme === 'goblin' && <AppCtx.Provider value={{ ...ctx, narrow: false }}><GoblinCorner /></AppCtx.Provider>}
         <div className="side-foot">
           {linked && <button className="btn ghost" style={{ justifyContent: 'flex-start' }} onClick={() => act.syncNow()} disabled={syncing}><Icon name="refresh" className={syncing ? 'spin' : ''} />{syncing ? 'Refreshing…' : 'Refresh banks'}</button>}
           <button className="btn ghost" style={{ justifyContent: 'flex-start' }} onClick={() => act.settings()}><Icon name="gear" />Settings</button>
@@ -156,6 +171,7 @@ export function App() {
       {modal?.k === 'tx' && <AppCtx.Provider value={{ ...ctx, narrow: false }}><TxSheet id={modal.id} prefill={modal.prefill} split={modal.split} onClose={() => setModal(null)} /></AppCtx.Provider>}
       {modal?.k === 'checkin' && <AppCtx.Provider value={{ ...ctx, narrow: false }}><CheckinSheet accountId={modal.accountId} onClose={() => setModal(null)} /></AppCtx.Provider>}
       {modal?.k === 'import' && <AppCtx.Provider value={{ ...ctx, narrow: false }}><ImportSheet onClose={() => setModal(null)} /></AppCtx.Provider>}
+      {modal?.k === 'receipt' && <AppCtx.Provider value={{ ...ctx, narrow: false }}><ReceiptSheet text={modal.text} noteName={modal.name} onClose={() => setModal(null)} /></AppCtx.Provider>}
       {modal?.k === 'settings' && <AppCtx.Provider value={{ ...ctx, narrow: false }}><SettingsSheet section={modal.section} onClose={() => setModal(null)} /></AppCtx.Provider>}
       {toast && (
         <div className="toast" key={toast.n}>

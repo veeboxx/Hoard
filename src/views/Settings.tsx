@@ -3,14 +3,17 @@ import { today } from '../core/dates';
 import { fmtExact } from '../core/money';
 import type { BudgetData, Settings as S } from '../core/types';
 import { toCsv } from '../csv';
-import { dbPath, deleteSecret, hasSecret, mcpServerPath, plaid, saveTextFile, setSecret, type PlaidAccount, type SecretName } from '../native';
+import { dbPath, deleteSecret, exportMarkdown, hasSecret, mcpServerPath, plaid, receiptsFolder, saveTextFile, setSecret, type PlaidAccount, type SecretName } from '../native';
+import { buildMarkdownExport } from '../core/markdown';
+import type { Actions } from '../ui/ctx';
 import { linkBank } from '../plaid';
 import { isTauri, store, useData } from '../store';
-import { Field, Seg, Sheet } from '../ui/kit';
+import { Field, Icon, Seg, Sheet } from '../ui/kit';
+import { THEMES, type ThemeInfo } from '../ui/themes';
 import { useApp } from '../ui/ctx';
 
-type Section = 'general' | 'ai' | 'plaid' | 'claude' | 'siri' | 'data';
-const SECTIONS: [Section, string][] = [['general', 'General'], ['ai', 'Chat model'], ['plaid', 'Bank links'], ['claude', 'Claude (MCP)'], ['siri', 'Siri'], ['data', 'Data']];
+type Section = 'general' | 'appearance' | 'ai' | 'plaid' | 'claude' | 'siri' | 'data';
+const SECTIONS: [Section, string][] = [['general', 'General'], ['appearance', 'Appearance'], ['ai', 'Chat model'], ['plaid', 'Bank links'], ['claude', 'Claude (MCP)'], ['siri', 'Siri'], ['data', 'Data']];
 
 export function SettingsSheet({ section, onClose }: { section?: string; onClose: () => void }) {
   const [tab, setTab] = useState<Section>((section as Section) ?? 'general');
@@ -19,6 +22,7 @@ export function SettingsSheet({ section, onClose }: { section?: string; onClose:
       <Seg value={tab} onChange={setTab} options={SECTIONS} />
       <div key={tab} style={{ animation: 'fadeUp var(--dur) var(--ease)' }} className="stack">
         {tab === 'general' && <General />}
+        {tab === 'appearance' && <Appearance />}
         {tab === 'ai' && <Ai />}
         {tab === 'plaid' && <Plaid />}
         {tab === 'claude' && <Claude />}
@@ -38,10 +42,54 @@ function General() {
   const [s, set] = useSettings();
   return (
     <>
-      <Field label="Look" hint="Goblin mode shows dollars as gold coins and puts a goblin in the sidebar. Amounts stay the same."><Seg value={s.theme} onChange={(v) => set({ theme: v })} options={[['quiet', 'Quiet'], ['goblin', 'Goblin']]} /></Field>
-      <Field label="Animations"><Seg value={s.motion} onChange={(v) => set({ motion: v })} options={[['full', 'Full'], ['reduced', 'Calm']]} /></Field>
       <Field label="Remind me to check in after" hint="Balances older than this are labeled as estimates."><select className="input" value={s.staleDays} onChange={(e) => set({ staleDays: Number(e.target.value) })}>{[3, 5, 7, 10, 14].map((d) => <option key={d} value={d}>{d} days</option>)}</select></Field>
     </>
+  );
+}
+
+function Appearance() {
+  const [s, set] = useSettings();
+  return (
+    <>
+      <div>
+        <b>Theme</b>
+        <div className="faint small" style={{ marginTop: 2 }}>Changes colours, type and a few touches. Your numbers stay the same. Each theme follows your Mac's light or dark setting.</div>
+      </div>
+      <div className="theme-grid" role="radiogroup" aria-label="Theme">
+        {THEMES.map((t) => (
+          <button key={t.id} type="button" role="radio" aria-checked={s.theme === t.id} className={`theme-card ${s.theme === t.id ? 'on' : ''}`} onClick={() => set({ theme: t.id })}>
+            <ThemePreview t={t} />
+            <span className="theme-name">{t.name}{s.theme === t.id && <Icon name="check" className="icon-sm" />}</span>
+            <span className="faint small">{t.blurb}</span>
+          </button>
+        ))}
+      </div>
+      <Field label="Animations"><Seg value={s.motion} onChange={(v) => set({ motion: v })} options={[['full', 'Full'], ['reduced', 'Calm']]} /></Field>
+    </>
+  );
+}
+
+/** A tiny drawing of Today in the theme's colours. */
+function ThemePreview({ t }: { t: ThemeInfo }) {
+  const c = t.swatch;
+  return (
+    <svg className="theme-preview" viewBox="0 0 160 96" aria-hidden="true">
+      <rect width="160" height="96" rx="8" fill={c.bg} />
+      <rect x="0" y="0" width="38" height="96" rx="8" fill={c.text} opacity="0.06" />
+      <rect x="8" y="12" width="22" height="4" rx="2" fill={c.text} opacity="0.45" />
+      <rect x="8" y="22" width="18" height="4" rx="2" fill={c.text} opacity="0.25" />
+      <rect x="8" y="32" width="20" height="4" rx="2" fill={c.text} opacity="0.25" />
+      <rect x="48" y="12" width="70" height="7" rx="3" fill={c.text} />
+      <rect x="48" y="24" width="52" height="4" rx="2" fill={c.text} opacity="0.35" />
+      <rect x="48" y="36" width="104" height="50" rx="6" fill={c.card} stroke={c.text} strokeOpacity="0.1" />
+      <rect x="56" y="46" width="30" height="4" rx="2" fill={c.text} opacity="0.6" />
+      <rect x="56" y="55" width="88" height="4" rx="2" fill={c.text} opacity="0.08" />
+      <rect x="56" y="55" width="46" height="4" rx="2" fill={c.living} />
+      <rect x="56" y="68" width="88" height="4" rx="2" fill={c.text} opacity="0.08" />
+      <rect x="56" y="68" width="30" height="4" rx="2" fill={c.fun} />
+      <rect x="122" y="10" width="30" height="12" rx="6" fill={c.accent} />
+      {t.coins && <circle cx="140" cy="48" r="6" fill="#d4a32f" stroke="#9c7417" strokeWidth="1.5" />}
+    </svg>
   );
 }
 
@@ -74,7 +122,7 @@ function Ai() {
         <Field label="Model name"><input className="input" value={s.aiModel} onChange={(e) => set({ aiModel: e.target.value })} /></Field>
         {!/localhost|127\.0\.0\.1/.test(s.aiBaseUrl) && <SecretField name="openai_api_key" label="API key" />}
       </>}
-      <div className="faint small">The chat sends a short summary of this month (pots, bills, recent charges) with each question. With a local model, nothing leaves your Mac.</div>
+      <div className="faint small">The chat sends a short summary of this month (stashes, bills, recent charges) with each question. With a local model, nothing leaves your Mac.</div>
     </>
   );
 }
@@ -130,7 +178,7 @@ function MapAccounts({ accounts, onClose }: { accounts: PlaidAccount[]; onClose:
   const [pick, setPick] = useState<Record<string, string>>(() => Object.fromEntries(accounts.map((p) => [p.account_id, ''])));
   return (
     <div className="card stack" style={{ background: 'var(--sunk)', borderColor: 'transparent' }}>
-      <b>Which pot is each account?</b>
+      <b>Which stash is each account?</b>
       {accounts.map((p) => (
         <div className="row" key={p.account_id}>
           <span style={{ flex: 1 }}>{p.institution ? `${p.institution} ` : ''}{p.name}{p.mask ? ` ••${p.mask}` : ''}<span className="faint small"> {typeof p.current === 'number' ? fmtExact(Math.round(p.current * 100)) : ''}</span></span>
@@ -169,8 +217,10 @@ function Claude() {
 function Siri() {
   const [path, setPath] = useState('');
   const [db, setDb] = useState('');
-  useEffect(() => { mcpServerPath().then(setPath); dbPath().then(setDb); }, []);
+  const [folder, setFolder] = useState('');
+  useEffect(() => { mcpServerPath().then(setPath); dbPath().then(setDb); receiptsFolder().then(setFolder); }, []);
   const script = `export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"\nnode --no-warnings "${path}" --db "${db}" afford "$1" fun`;
+  const receipt = `export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"\nnode --no-warnings "${path}" --db "${db}" receipt "$1"`;
   return (
     <>
       <div>Make a Shortcut called <b>Can I afford it</b>, then say "Hey Siri, can I afford it" and tell it the price.</div>
@@ -182,8 +232,28 @@ function Siri() {
       </ol>
       <div className="code">{script}</div>
       <div className="row"><button className="btn" onClick={() => navigator.clipboard.writeText(script)}>Copy script</button><span className="faint small">Change "fun" to "living" for an everyday purchase. Needs Node 22.13 or newer.</span></div>
+      <div style={{ marginTop: 18 }}>A second Shortcut, <b>Log a receipt</b>, lets you read a receipt out loud: "Target, groceries 42.18, Zelda 59.99 for fun, tax 8.40, total 110.57". It waits in To sort, and Hoard splits the bank charge when you confirm it.</div>
+      <ol style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
+        <li>Make a new shortcut named Log a receipt.</li>
+        <li>Add <b>Dictate Text</b>.</li>
+        <li>Add <b>Run Shell Script</b>, Pass Input "as arguments", and paste the script below.</li>
+        <li>Add <b>Speak Text</b> with the Shell Script Result, so Siri reads back what it heard.</li>
+      </ol>
+      <div className="code">{receipt}</div>
+      <div className="row"><button className="btn" onClick={() => navigator.clipboard.writeText(receipt)}>Copy script</button><span className="faint small">Notes you save to {folder || 'the receipts folder'} as .md or .txt show up too.</span></div>
     </>
   );
+}
+
+/** Writes month notes and an index into a folder the person picks. Reruns overwrite the same notes with fresh numbers. */
+export async function runObsidianExport(act: Actions) {
+  const files = buildMarkdownExport(store.data, today());
+  try {
+    const where = await exportMarkdown(files);
+    if (where) act.toast(`Wrote ${files.length} notes to ${where.split('/').pop() || where}`);
+  } catch (err) {
+    act.toast(`Export didn't work: ${String(err).replace(/^Error:\s*/, '')}`);
+  }
 }
 
 function Data({ onClose }: { onClose: () => void }) {
@@ -204,13 +274,14 @@ function Data({ onClose }: { onClose: () => void }) {
             ? t.splits.map((s) => [t.date, t.description, (s.amountCents / 100).toFixed(2), name(t.accountId), name(s.potAccountId ?? t.accountId), s.category, t.kind, t.pending ? 'yes' : '', t.estimated ? 'yes' : '', t.note ?? ''])
             : [[t.date, t.description, (t.amountCents / 100).toFixed(2), name(t.accountId), name(t.potAccountId ?? t.accountId), t.category, t.kind, t.pending ? 'yes' : '', t.estimated ? 'yes' : '', t.note ?? '']])),
         ]))}>Export CSV for Google Sheets</button>
+        <button className="btn" onClick={() => runObsidianExport(act)}>Export to Obsidian…</button>
         <label className="btn">Restore a backup…<input type="file" accept=".json" hidden onChange={async (e) => {
           const f = e.target.files?.[0];
           if (!f) return;
           try {
             const j = JSON.parse(await f.text()) as BudgetData & { app?: string };
             if (j.app !== 'hoard' || !Array.isArray(j.accounts)) throw new Error('not a Hoard backup');
-            await store.replaceAll({ accounts: j.accounts, plans: j.plans ?? [], bills: j.bills ?? [], transactions: j.transactions ?? [], checkins: j.checkins ?? [], goals: j.goals ?? [], settings: { ...data.settings, ...j.settings } });
+            await store.replaceAll({ accounts: j.accounts, plans: j.plans ?? [], bills: j.bills ?? [], transactions: j.transactions ?? [], checkins: j.checkins ?? [], goals: j.goals ?? [], closes: j.closes ?? [], settings: { ...data.settings, ...j.settings } });
             act.toast('Backup restored'); onClose();
           } catch (err) { act.toast(`Couldn't restore: ${String(err).replace(/^Error:\s*/, '')}`); }
         }} /></label>
@@ -219,7 +290,7 @@ function Data({ onClose }: { onClose: () => void }) {
         {!confirm ? <button className="btn danger" onClick={() => setConfirm(true)}>Erase everything…</button> : <>
           <span>This deletes every account, transaction and check-in in the app. Your bank is not touched.</span>
           <button className="btn" onClick={() => setConfirm(false)}>Keep</button>
-          <button className="btn danger" onClick={async () => { await store.replaceAll({ accounts: [], plans: [], bills: [], transactions: [], checkins: [], goals: [], settings: data.settings }); act.toast('Erased'); onClose(); }}>Erase</button>
+          <button className="btn danger" onClick={async () => { await store.replaceAll({ accounts: [], plans: [], bills: [], transactions: [], checkins: [], goals: [], closes: [], settings: data.settings }); act.toast('Erased'); onClose(); }}>Erase</button>
         </>}
       </div>
     </>

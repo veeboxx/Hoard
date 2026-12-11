@@ -39,8 +39,8 @@ export function Accounts() {
             </div>
           );
         })}
-        <button className="card" style={{ borderStyle: 'dashed', background: 'transparent', color: 'var(--text-2)', minHeight: 120 }} onClick={() => setEdit({ id: newId('acc'), name: '', role: 'investing', toleranceCents: 500, sort: data.accounts.length })}>
-          <Icon name="plus" /> Add an account
+        <button className="card" style={{ borderStyle: 'dashed', background: 'transparent', color: 'var(--text-2)', minHeight: 120, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }} onClick={() => setEdit({ id: newId('acc'), name: '', role: 'investing', toleranceCents: 500, sort: data.accounts.length })}>
+          <Icon name="plus" className="icon-sm" /> Add an account
         </button>
       </div>
       {history.length > 0 && (

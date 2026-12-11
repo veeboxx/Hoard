@@ -36,6 +36,111 @@ fn write_text_file(path: String, contents: String) -> Result<(), String> {
     std::fs::write(&path, contents).map_err(|e| e.to_string())
 }
 
+/// Receipts dictated through the Siri Shortcut wait here as small Markdown notes until the app imports them.
+fn receipts_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?.join("receipts");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+/// A plain file name: no folders, no hidden files, and only the given extensions.
+fn plain_name(name: &str, exts: &[&str]) -> bool {
+    let lower = name.to_lowercase();
+    !name.is_empty()
+        && name.len() <= 200
+        && !name.starts_with('.')
+        && !name.contains(['/', '\\', ':', '\0'])
+        && !name.contains("..")
+        && exts.iter().any(|e| lower.ends_with(e))
+}
+
+const RECEIPT_MAX: u64 = 64 * 1024;
+
+#[derive(serde::Serialize)]
+struct ReceiptFile {
+    name: String,
+    text: String,
+}
+
+#[tauri::command]
+fn receipts_inbox(app: tauri::AppHandle) -> Result<Vec<ReceiptFile>, String> {
+    let dir = receipts_dir(&app)?;
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Ok(meta) = entry.metadata() else { continue };
+        if !meta.is_file() || meta.len() > RECEIPT_MAX || !plain_name(&name, &[".md", ".txt"]) {
+            continue;
+        }
+        if let Ok(text) = std::fs::read_to_string(entry.path()) {
+            out.push(ReceiptFile { name, text });
+        }
+        if out.len() >= 50 {
+            break;
+        }
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
+}
+
+/// Moves an imported (or dismissed) receipt note to receipts/imported, so it isn't offered again.
+#[tauri::command]
+fn receipt_done(app: tauri::AppHandle, name: String) -> Result<(), String> {
+    if !plain_name(&name, &[".md", ".txt"]) {
+        return Err("Not a receipt note.".into());
+    }
+    let dir = receipts_dir(&app)?;
+    let done = dir.join("imported");
+    std::fs::create_dir_all(&done).map_err(|e| e.to_string())?;
+    std::fs::rename(dir.join(&name), done.join(&name)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn receipts_folder(app: tauri::AppHandle) -> Result<String, String> {
+    Ok(receipts_dir(&app)?.to_string_lossy().into_owned())
+}
+
+/// Reads a receipt note the person picked in the open dialog.
+#[tauri::command]
+fn read_text_file(path: String) -> Result<String, String> {
+    let lower = path.to_lowercase();
+    if !(lower.ends_with(".md") || lower.ends_with(".txt")) {
+        return Err("Receipts are read from .md or .txt notes.".into());
+    }
+    let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
+    if meta.len() > RECEIPT_MAX {
+        return Err("That note is too big to be a receipt.".into());
+    }
+    std::fs::read_to_string(&path).map_err(|e| e.to_string())
+}
+
+#[derive(serde::Deserialize)]
+struct NoteFile {
+    name: String,
+    contents: String,
+}
+
+/// Writes the Obsidian export into the folder the person picked. Only .md files, straight into that folder.
+#[tauri::command]
+fn write_markdown_files(dir: String, files: Vec<NoteFile>) -> Result<usize, String> {
+    let base = std::path::Path::new(&dir);
+    if !base.is_dir() {
+        return Err("That folder doesn't exist.".into());
+    }
+    if files.len() > 1000 {
+        return Err("Too many notes in one export.".into());
+    }
+    for f in &files {
+        if !plain_name(&f.name, &[".md"]) {
+            return Err(format!("Skipped an odd file name: {}", f.name));
+        }
+    }
+    for f in &files {
+        std::fs::write(base.join(&f.name), &f.contents).map_err(|e| e.to_string())?;
+    }
+    Ok(files.len())
+}
+
 fn menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     let item = |id: &str, label: &str, accel: Option<&str>| {
         let b = MenuItemBuilder::with_id(id, label);
@@ -62,6 +167,8 @@ fn menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> 
         .item(&item("checkin", "Balance Check-In…", Some("Cmd+Shift+K"))?)
         .separator()
         .item(&item("import", "Import Bank CSV…", Some("Cmd+Shift+I"))?)
+        .item(&item("import_receipt", "Import Receipt…", Some("Cmd+Shift+R"))?)
+        .item(&item("export_markdown", "Export to Obsidian…", Some("Cmd+Shift+E"))?)
         .item(&item("sync", "Refresh Banks", Some("Cmd+R"))?)
         .separator()
         .item(&PredefinedMenuItem::close_window(app, None)?)
@@ -109,6 +216,11 @@ pub fn run() {
         description: "create the budget tables",
         sql: include_str!("../migrations/001_init.sql"),
         kind: MigrationKind::Up,
+    }, Migration {
+        version: 2,
+        description: "add month close-outs",
+        sql: include_str!("../migrations/002_month_closes.sql"),
+        kind: MigrationKind::Up,
     }];
     tauri::Builder::default()
         .plugin(
@@ -129,6 +241,11 @@ pub fn run() {
             db_path,
             mcp_server_path,
             write_text_file,
+            receipts_inbox,
+            receipt_done,
+            receipts_folder,
+            read_text_file,
+            write_markdown_files,
             secrets::secret_set,
             secrets::secret_has,
             secrets::secret_delete,
