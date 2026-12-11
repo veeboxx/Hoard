@@ -38,6 +38,7 @@ function General() {
   const [s, set] = useSettings();
   return (
     <>
+      <Field label="Look" hint="Goblin mode shows dollars as gold coins and puts a goblin in the sidebar. Amounts stay the same."><Seg value={s.theme} onChange={(v) => set({ theme: v })} options={[['quiet', 'Quiet'], ['goblin', 'Goblin']]} /></Field>
       <Field label="Animations"><Seg value={s.motion} onChange={(v) => set({ motion: v })} options={[['full', 'Full'], ['reduced', 'Calm']]} /></Field>
       <Field label="Remind me to check in after" hint="Balances older than this are labeled as estimates."><select className="input" value={s.staleDays} onChange={(e) => set({ staleDays: Number(e.target.value) })}>{[3, 5, 7, 10, 14].map((d) => <option key={d} value={d}>{d} days</option>)}</select></Field>
     </>

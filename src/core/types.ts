@@ -119,6 +119,8 @@ export interface Settings {
   categoryTargets: Record<string, Cents>;
   /** Animations: 'full' or 'reduced' (also follows the system's Reduce Motion). */
   motion: 'full' | 'reduced';
+  /** Look: the calm default, or goblin mode with dice for dollars and a goblin in the sidebar. */
+  theme: 'quiet' | 'goblin';
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -131,6 +133,7 @@ export const DEFAULT_SETTINGS: Settings = {
   plaidAutoMinutes: 30,
   categoryTargets: {},
   motion: 'full',
+  theme: 'quiet',
 };
 
 export interface BudgetData {
