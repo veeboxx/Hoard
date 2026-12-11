@@ -1,0 +1,235 @@
+//! Plaid: Link tokens, the token exchange, balances and /transactions/sync.
+//! Access tokens live in the Keychain. A small file beside the database keeps each item's sync cursor (not a secret).
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use tauri::Manager;
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Item {
+    item_id: String,
+    env: String,
+    institution: Option<String>,
+    cursor: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct Account {
+    account_id: String,
+    item_id: String,
+    institution: Option<String>,
+    name: String,
+    mask: Option<String>,
+    subtype: Option<String>,
+    current: Option<f64>,
+    available: Option<f64>,
+}
+
+#[derive(Serialize)]
+pub struct Txn {
+    transaction_id: String,
+    account_id: String,
+    date: String,
+    name: String,
+    amount: f64,
+    pending: bool,
+    pending_transaction_id: Option<String>,
+    category: Option<String>,
+}
+
+#[derive(Serialize, Default)]
+pub struct Sync {
+    added: Vec<Txn>,
+    modified: Vec<Txn>,
+    removed: Vec<String>,
+}
+
+fn host(env: &str) -> Result<&'static str, String> {
+    match env {
+        "sandbox" => Ok("https://sandbox.plaid.com"),
+        "production" => Ok("https://production.plaid.com"),
+        _ => Err("Unknown Plaid environment".into()),
+    }
+}
+
+fn keys() -> Result<(String, String), String> {
+    let id = crate::secrets::get("plaid_client_id").ok_or("Add your Plaid client ID in Settings › Bank links.")?;
+    let secret = crate::secrets::get("plaid_secret").ok_or("Add your Plaid secret in Settings › Bank links.")?;
+    Ok((id, secret))
+}
+
+fn token_key(item_id: &str) -> String {
+    format!("plaid_access_{item_id}")
+}
+
+fn items_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join("plaid-items.json"))
+}
+
+fn load_items(app: &tauri::AppHandle) -> Result<Vec<Item>, String> {
+    let p = items_path(app)?;
+    if !p.exists() {
+        return Ok(vec![]);
+    }
+    let s = std::fs::read_to_string(p).map_err(|e| e.to_string())?;
+    Ok(serde_json::from_str(&s).unwrap_or_default())
+}
+
+fn save_items(app: &tauri::AppHandle, items: &[Item]) -> Result<(), String> {
+    std::fs::write(items_path(app)?, serde_json::to_string_pretty(items).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+}
+
+async fn call(env: &str, path: &str, mut body: Value) -> Result<Value, String> {
+    let (id, secret) = keys()?;
+    body["client_id"] = json!(id);
+    body["secret"] = json!(secret);
+    let res = reqwest::Client::new()
+        .post(format!("{}{}", host(env)?, path))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| format!("couldn't reach Plaid ({e})"))?;
+    let ok = res.status().is_success();
+    let v: Value = res.json().await.map_err(|e| e.to_string())?;
+    if ok {
+        Ok(v)
+    } else {
+        let code = v["error_code"].as_str().unwrap_or("");
+        let msg = v["display_message"].as_str().or(v["error_message"].as_str()).unwrap_or("Plaid returned an error");
+        Err(if code == "ITEM_LOGIN_REQUIRED" { "Your bank needs you to sign in again. Unlink it and link it again in Settings › Bank links.".into() } else { format!("{msg} ({code})") })
+    }
+}
+
+fn accounts_from(v: &Value, item: &Item) -> Vec<Account> {
+    v["accounts"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|x| Account {
+                    account_id: x["account_id"].as_str().unwrap_or_default().into(),
+                    item_id: item.item_id.clone(),
+                    institution: item.institution.clone(),
+                    name: x["name"].as_str().unwrap_or("Account").into(),
+                    mask: x["mask"].as_str().map(Into::into),
+                    subtype: x["subtype"].as_str().map(Into::into),
+                    current: x.pointer("/balances/current").and_then(Value::as_f64),
+                    available: x.pointer("/balances/available").and_then(Value::as_f64),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn txn(x: &Value) -> Txn {
+    Txn {
+        transaction_id: x["transaction_id"].as_str().unwrap_or_default().into(),
+        account_id: x["account_id"].as_str().unwrap_or_default().into(),
+        date: x["date"].as_str().unwrap_or_default().into(),
+        name: x["merchant_name"].as_str().or(x["name"].as_str()).unwrap_or("Bank charge").into(),
+        amount: x["amount"].as_f64().unwrap_or(0.0),
+        pending: x["pending"].as_bool().unwrap_or(false),
+        pending_transaction_id: x["pending_transaction_id"].as_str().map(Into::into),
+        category: x.pointer("/personal_finance_category/primary").and_then(Value::as_str).map(Into::into),
+    }
+}
+
+#[tauri::command]
+pub async fn plaid_link_token(env: String) -> Result<String, String> {
+    let v = call(&env, "/link/token/create", json!({
+        "client_name": "Hoard",
+        "user": { "client_user_id": "hoard-local" },
+        "products": ["transactions"],
+        "transactions": { "days_requested": 90 },
+        "country_codes": ["US"],
+        "language": "en"
+    }))
+    .await?;
+    v["link_token"].as_str().map(Into::into).ok_or("Plaid didn't send a link token".into())
+}
+
+#[tauri::command]
+pub async fn plaid_exchange(app: tauri::AppHandle, env: String, public_token: String, institution: Option<String>) -> Result<Vec<Account>, String> {
+    let v = call(&env, "/item/public_token/exchange", json!({ "public_token": public_token })).await?;
+    let token = v["access_token"].as_str().ok_or("Plaid didn't send an access token")?.to_string();
+    let item_id = v["item_id"].as_str().ok_or("Plaid didn't send an item id")?.to_string();
+    crate::secrets::put(&token_key(&item_id), &token)?;
+    let item = Item { item_id: item_id.clone(), env: env.clone(), institution, cursor: None };
+    let mut items = load_items(&app)?;
+    items.retain(|i| i.item_id != item_id);
+    items.push(item.clone());
+    save_items(&app, &items)?;
+    let a = call(&env, "/accounts/get", json!({ "access_token": token })).await?;
+    Ok(accounts_from(&a, &item))
+}
+
+/// Balances for every linked item. /accounts/get returns the balance Plaid last fetched, which refreshes
+/// alongside transactions and carries no extra per-call fee.
+#[tauri::command]
+pub async fn plaid_accounts(app: tauri::AppHandle, env: String) -> Result<Vec<Account>, String> {
+    let mut out = vec![];
+    for item in load_items(&app)?.into_iter().filter(|i| i.env == env) {
+        let Some(token) = crate::secrets::get(&token_key(&item.item_id)) else { continue };
+        let a = call(&env, "/accounts/get", json!({ "access_token": token })).await?;
+        out.extend(accounts_from(&a, &item));
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub async fn plaid_sync(app: tauri::AppHandle, env: String) -> Result<Sync, String> {
+    let mut items = load_items(&app)?;
+    let mut out = Sync::default();
+    for item in items.iter_mut().filter(|i| i.env == env) {
+        let Some(token) = crate::secrets::get(&token_key(&item.item_id)) else { continue };
+        // Page through until has_more is false. If the data changes mid-way, Plaid asks to restart from the saved cursor.
+        let mut attempts = 0;
+        'restart: loop {
+            attempts += 1;
+            let mut cursor = item.cursor.clone();
+            let mut batch = Sync::default();
+            loop {
+                let mut body = json!({ "access_token": token, "count": 250 });
+                if let Some(c) = &cursor {
+                    body["cursor"] = json!(c);
+                }
+                let v = match call(&env, "/transactions/sync", body).await {
+                    Ok(v) => v,
+                    Err(e) if e.contains("TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION") && attempts < 3 => continue 'restart,
+                    Err(e) => return Err(e),
+                };
+                for x in v["added"].as_array().into_iter().flatten() { batch.added.push(txn(x)); }
+                for x in v["modified"].as_array().into_iter().flatten() { batch.modified.push(txn(x)); }
+                for x in v["removed"].as_array().into_iter().flatten() {
+                    if let Some(id) = x["transaction_id"].as_str() { batch.removed.push(id.into()); }
+                }
+                cursor = v["next_cursor"].as_str().map(Into::into);
+                if !v["has_more"].as_bool().unwrap_or(false) {
+                    break;
+                }
+            }
+            item.cursor = cursor;
+            out.added.extend(batch.added);
+            out.modified.extend(batch.modified);
+            out.removed.extend(batch.removed);
+            break;
+        }
+    }
+    save_items(&app, &items)?;
+    Ok(out)
+}
+
+#[tauri::command]
+pub async fn plaid_unlink(app: tauri::AppHandle, item_id: String) -> Result<(), String> {
+    let mut items = load_items(&app)?;
+    if let Some(item) = items.iter().find(|i| i.item_id == item_id) {
+        if let Some(token) = crate::secrets::get(&token_key(&item_id)) {
+            let _ = call(&item.env, "/item/remove", json!({ "access_token": token })).await;
+        }
+    }
+    crate::secrets::remove(&token_key(&item_id));
+    items.retain(|i| i.item_id != item_id);
+    save_items(&app, &items)
+}

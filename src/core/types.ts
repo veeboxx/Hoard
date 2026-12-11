@@ -1,0 +1,150 @@
+import type { Cents } from './money';
+import type { Day, Month } from './dates';
+
+export type Role = 'main' | 'living' | 'fun' | 'savings' | 'investing';
+export const ROLES: Role[] = ['main', 'living', 'fun', 'savings', 'investing'];
+
+export interface Account {
+  id: string;
+  name: string;
+  role: Role;
+  /** Check-in differences within this many cents are "close enough". */
+  toleranceCents: Cents;
+  plaidAccountId?: string | null;
+  plaidItemId?: string | null;
+  sort: number;
+}
+
+export interface MonthPlan {
+  /** The month this plan starts applying. A plan carries forward until a newer one. */
+  month: Month;
+  incomeCents: Cents;
+  livingCents: Cents;
+  funCents: Cents;
+  savingsCents: Cents;
+  /** Cushion kept in main checking for forgotten purchases. */
+  bufferCents: Cents;
+}
+
+export interface Bill {
+  id: string;
+  name: string;
+  amountCents: Cents;
+  /** Exact bills have known amounts; estimates (utilities) are labeled as such. */
+  isEstimate: boolean;
+  dueDay: number; // 1-31, clamped to month length
+  frequency: 'monthly' | 'yearly';
+  /** For yearly bills: which month (1-12). */
+  dueMonth?: number | null;
+  accountId: string;
+  active: boolean;
+}
+
+export type TxKind = 'expense' | 'income' | 'transfer' | 'adjustment';
+export type TxSource = 'manual' | 'plaid' | 'csv' | 'receipt';
+
+export interface Transaction {
+  id: string;
+  accountId: string;
+  date: Day;
+  /** Signed: negative is money leaving the account. */
+  amountCents: Cents;
+  description: string;
+  category: string;
+  kind: TxKind;
+  source: TxSource;
+  pending: boolean;
+  /** Estimated amounts are allowed and labeled. */
+  estimated: boolean;
+  billId?: string | null;
+  checkinId?: string | null;
+  /** For transfers: the other side's transaction id. */
+  pairId?: string | null;
+  plaidTxnId?: string | null;
+  importHash?: string | null;
+  note?: string;
+  /** Which pot's budget this counts against, when it isn't the account it was paid from. */
+  potAccountId?: string | null;
+  /** One receipt, several pots or categories. The lines add up to amountCents. */
+  splits?: Split[] | null;
+  /** A transfer that pays one pot back for an item another pot fronted. */
+  settlesId?: string | null;
+  /** New bank or CSV charges wait in the "to sort" inbox until confirmed. */
+  toSort?: boolean;
+  createdAt: string; // ISO timestamp
+}
+
+export interface Split {
+  category: string;
+  /** null means the account the receipt was paid from. */
+  potAccountId: string | null;
+  /** Signed like the transaction: negative is spending. */
+  amountCents: Cents;
+  note?: string;
+}
+
+export interface Checkin {
+  id: string;
+  accountId: string;
+  date: Day;
+  bankCents: Cents;
+  expectedCents: Cents;
+  diffCents: Cents;
+  /** within: inside tolerance. review: bigger than tolerance, flagged but never blocking. */
+  status: 'within' | 'review' | 'reviewed';
+  /** Made by bank sync rather than typed in. */
+  auto?: boolean;
+  createdAt: string;
+}
+
+export interface Goal {
+  id: string;
+  name: string;
+  targetCents: Cents;
+  accountId: string;
+  /** Savings already there before you started tracking. */
+  startingCents: Cents;
+}
+
+export interface Settings {
+  staleDays: number;
+  aiProvider: 'anthropic' | 'openai' | 'none';
+  aiModel: string;
+  aiBaseUrl: string;
+  plaidEnv: 'sandbox' | 'production';
+  rollover: boolean;
+  /** Minutes between automatic Plaid refreshes while the app is open. 0 turns it off. */
+  plaidAutoMinutes: number;
+  /** Optional monthly targets for single categories, like Eating out. */
+  categoryTargets: Record<string, Cents>;
+  /** Animations: 'full' or 'reduced' (also follows the system's Reduce Motion). */
+  motion: 'full' | 'reduced';
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  staleDays: 7,
+  aiProvider: 'none',
+  aiModel: 'claude-sonnet-4-5',
+  aiBaseUrl: 'http://localhost:11434/v1',
+  plaidEnv: 'sandbox',
+  rollover: false,
+  plaidAutoMinutes: 30,
+  categoryTargets: {},
+  motion: 'full',
+};
+
+export interface BudgetData {
+  accounts: Account[];
+  plans: MonthPlan[];
+  bills: Bill[];
+  transactions: Transaction[];
+  checkins: Checkin[];
+  goals: Goal[];
+  settings: Settings;
+}
+
+export const CATEGORIES = [
+  'Groceries', 'Eating out', 'Household', 'Clothing', 'Personal care', 'Pets', 'Gas & transit', 'Health',
+  'Games', 'Books', 'Hobbies', 'Entertainment', 'Gadgets', 'Gifts',
+  'Bills', 'Income', 'Transfer', 'Adjustment', 'Uncategorized',
+] as const;

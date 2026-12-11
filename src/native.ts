@@ -1,0 +1,74 @@
+// Bridge to the Rust side. In a plain browser (dev), these fall back to safe stand-ins.
+import { isTauri } from './store';
+
+async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<T>(cmd, args);
+}
+
+/** Secrets live in the macOS Keychain, never in the database or a file. */
+export type SecretName = 'anthropic_api_key' | 'openai_api_key' | 'plaid_client_id' | 'plaid_secret';
+
+export async function setSecret(name: SecretName, value: string): Promise<void> {
+  if (!isTauri) { sessionStorage.setItem(`secret:${name}`, value); return; }
+  await invoke('secret_set', { name, value });
+}
+export async function hasSecret(name: SecretName): Promise<boolean> {
+  if (!isTauri) return !!sessionStorage.getItem(`secret:${name}`);
+  return invoke<boolean>('secret_has', { name });
+}
+export async function deleteSecret(name: SecretName): Promise<void> {
+  if (!isTauri) { sessionStorage.removeItem(`secret:${name}`); return; }
+  await invoke('secret_delete', { name });
+}
+
+export interface ChatTurn { role: 'user' | 'assistant'; content: string }
+
+/** Sends the conversation plus a numbers snapshot to the chosen model. The key is read from the Keychain in Rust. */
+export async function chatSend(provider: string, model: string, baseUrl: string, system: string, messages: ChatTurn[]): Promise<string> {
+  if (!isTauri) throw new Error('Chat runs inside the Mac app. In the browser preview there is no model connected.');
+  return invoke<string>('ai_chat', { provider, model, baseUrl, system, messages });
+}
+
+// Plaid. The access tokens stay in the Keychain on the Rust side.
+export interface PlaidAccount { account_id: string; name: string; mask?: string | null; subtype?: string | null; current?: number | null; available?: number | null; item_id: string; institution?: string | null }
+export interface PlaidTxn { transaction_id: string; account_id: string; date: string; name: string; amount: number; pending: boolean; pending_transaction_id?: string | null; category?: string | null }
+export interface PlaidSync { added: PlaidTxn[]; modified: PlaidTxn[]; removed: string[] }
+
+export const plaid = {
+  linkToken: (env: string) => invoke<string>('plaid_link_token', { env }),
+  exchange: (env: string, publicToken: string, institution: string | null) => invoke<PlaidAccount[]>('plaid_exchange', { env, publicToken, institution }),
+  accounts: (env: string) => invoke<PlaidAccount[]>('plaid_accounts', { env }),
+  sync: (env: string) => invoke<PlaidSync>('plaid_sync', { env }),
+  unlink: (itemId: string) => invoke<void>('plaid_unlink', { itemId }),
+};
+
+export async function dbPath(): Promise<string> {
+  if (!isTauri) return '(browser preview: stored in this browser only)';
+  return invoke<string>('db_path');
+}
+export async function mcpServerPath(): Promise<string> {
+  if (!isTauri) return '/Applications/Hoard.app/Contents/Resources/resources/hoard-mcp.mjs';
+  return invoke<string>('mcp_server_path');
+}
+
+export async function saveTextFile(defaultName: string, contents: string): Promise<boolean> {
+  if (!isTauri) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([contents], { type: 'text/plain' }));
+    a.download = defaultName;
+    a.click();
+    return true;
+  }
+  const { save } = await import('@tauri-apps/plugin-dialog');
+  const path = await save({ defaultPath: defaultName });
+  if (!path) return false;
+  await invoke('write_text_file', { path, contents });
+  return true;
+}
+
+export async function onMenu(handler: (id: string) => void): Promise<() => void> {
+  if (!isTauri) return () => {};
+  const { listen } = await import('@tauri-apps/api/event');
+  return listen<string>('menu', (e) => handler(e.payload));
+}

@@ -1,0 +1,226 @@
+import { useEffect, useState } from 'react';
+import { today } from '../core/dates';
+import { fmtExact } from '../core/money';
+import type { BudgetData, Settings as S } from '../core/types';
+import { toCsv } from '../csv';
+import { dbPath, deleteSecret, hasSecret, mcpServerPath, plaid, saveTextFile, setSecret, type PlaidAccount, type SecretName } from '../native';
+import { linkBank } from '../plaid';
+import { isTauri, store, useData } from '../store';
+import { Field, Seg, Sheet } from '../ui/kit';
+import { useApp } from '../ui/ctx';
+
+type Section = 'general' | 'ai' | 'plaid' | 'claude' | 'siri' | 'data';
+const SECTIONS: [Section, string][] = [['general', 'General'], ['ai', 'Chat model'], ['plaid', 'Bank links'], ['claude', 'Claude (MCP)'], ['siri', 'Siri'], ['data', 'Data']];
+
+export function SettingsSheet({ section, onClose }: { section?: string; onClose: () => void }) {
+  const [tab, setTab] = useState<Section>((section as Section) ?? 'general');
+  return (
+    <Sheet title="Settings" wide onClose={onClose} foot={<button className="btn primary" onClick={onClose}>Done</button>}>
+      <Seg value={tab} onChange={setTab} options={SECTIONS} />
+      <div key={tab} style={{ animation: 'fadeUp var(--dur) var(--ease)' }} className="stack">
+        {tab === 'general' && <General />}
+        {tab === 'ai' && <Ai />}
+        {tab === 'plaid' && <Plaid />}
+        {tab === 'claude' && <Claude />}
+        {tab === 'siri' && <Siri />}
+        {tab === 'data' && <Data onClose={onClose} />}
+      </div>
+    </Sheet>
+  );
+}
+
+function useSettings(): [S, (p: Partial<S>) => void] {
+  const data = useData();
+  return [data.settings, (p) => store.saveSettings({ ...data.settings, ...p })];
+}
+
+function General() {
+  const [s, set] = useSettings();
+  return (
+    <>
+      <Field label="Animations"><Seg value={s.motion} onChange={(v) => set({ motion: v })} options={[['full', 'Full'], ['reduced', 'Calm']]} /></Field>
+      <Field label="Remind me to check in after" hint="Balances older than this are labeled as estimates."><select className="input" value={s.staleDays} onChange={(e) => set({ staleDays: Number(e.target.value) })}>{[3, 5, 7, 10, 14].map((d) => <option key={d} value={d}>{d} days</option>)}</select></Field>
+    </>
+  );
+}
+
+function SecretField({ name, label }: { name: SecretName; label: string }) {
+  const [has, setHas] = useState(false);
+  const [val, setVal] = useState('');
+  useEffect(() => { hasSecret(name).then(setHas); }, [name]);
+  return (
+    <Field label={label} hint={has ? 'Saved in your Mac Keychain.' : 'Stored in your Mac Keychain, never in the budget file.'}>
+      <div className="row">
+        <input className="input" type="password" autoComplete="off" placeholder={has ? '•••••••• saved' : 'Paste here'} value={val} onChange={(e) => setVal(e.target.value)} />
+        <button className="btn" disabled={!val.trim()} onClick={async () => { await setSecret(name, val.trim()); setVal(''); setHas(true); }}>Save</button>
+        {has && <button className="btn ghost" onClick={async () => { await deleteSecret(name); setHas(false); }}>Remove</button>}
+      </div>
+    </Field>
+  );
+}
+
+function Ai() {
+  const [s, set] = useSettings();
+  return (
+    <>
+      <Field label="Model"><Seg value={s.aiProvider} onChange={(v) => set({ aiProvider: v, aiModel: v === 'anthropic' ? 'claude-sonnet-4-5' : v === 'openai' ? (s.aiBaseUrl.includes('11434') ? 'llama3.1' : 'gpt-4o-mini') : s.aiModel })} options={[['none', 'Off'], ['anthropic', 'Anthropic'], ['openai', 'OpenAI or local']]} /></Field>
+      {s.aiProvider === 'anthropic' && <>
+        <Field label="Model name" hint="Any Claude model id your key can use."><input className="input" value={s.aiModel} onChange={(e) => set({ aiModel: e.target.value })} /></Field>
+        <SecretField name="anthropic_api_key" label="Anthropic API key" />
+      </>}
+      {s.aiProvider === 'openai' && <>
+        <Field label="Server" hint="https://api.openai.com/v1 for OpenAI, or http://localhost:11434/v1 for Ollama on this Mac."><input className="input" value={s.aiBaseUrl} onChange={(e) => set({ aiBaseUrl: e.target.value })} /></Field>
+        <Field label="Model name"><input className="input" value={s.aiModel} onChange={(e) => set({ aiModel: e.target.value })} /></Field>
+        {!/localhost|127\.0\.0\.1/.test(s.aiBaseUrl) && <SecretField name="openai_api_key" label="API key" />}
+      </>}
+      <div className="faint small">The chat sends a short summary of this month (pots, bills, recent charges) with each question. With a local model, nothing leaves your Mac.</div>
+    </>
+  );
+}
+
+function Plaid() {
+  const data = useData();
+  const [s, set] = useSettings();
+  const { act } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [mapping, setMapping] = useState<PlaidAccount[] | null>(null);
+  const linked = data.accounts.filter((a) => a.plaidAccountId);
+  return (
+    <>
+      <div className="grid2">
+        <Field label="Plaid environment"><Seg value={s.plaidEnv} onChange={(v) => set({ plaidEnv: v })} options={[['sandbox', 'Sandbox (test)'], ['production', 'Production']]} /></Field>
+        <Field label="Refresh automatically"><select className="input" value={s.plaidAutoMinutes} onChange={(e) => set({ plaidAutoMinutes: Number(e.target.value) })}>{[[0, 'Off'], [15, 'Every 15 minutes'], [30, 'Every 30 minutes'], [60, 'Every hour'], [240, 'Every 4 hours']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+      </div>
+      <SecretField name="plaid_client_id" label="Plaid client ID" />
+      <SecretField name="plaid_secret" label={`Plaid secret (${s.plaidEnv})`} />
+      <div className="row">
+        <button className="btn primary" disabled={busy || !isTauri} onClick={async () => {
+          setBusy(true); setErr('');
+          try { const accts = await linkBank(s.plaidEnv); if (accts) setMapping(accts); } catch (e) { setErr(String(e).replace(/^Error:\s*/, '')); } finally { setBusy(false); }
+        }}>Link a bank</button>
+        {linked.length > 0 && <button className="btn" onClick={() => act.syncNow()}>Refresh now</button>}
+        {!isTauri && <span className="faint small">Bank linking works in the Mac app.</span>}
+      </div>
+      {err && <div className="answer no">{err}</div>}
+      {linked.length > 0 && (
+        <div className="card">
+          <h3>Linked</h3>
+          {linked.map((a) => (
+            <div className="li" key={a.id}><span className={`dot ${a.role}`} /><span>{a.name}</span><span className="spacer" />
+              <button className="btn ghost" onClick={async () => {
+                const others = data.accounts.filter((x) => x.plaidItemId === a.plaidItemId);
+                if (others.length === 1 && a.plaidItemId) await plaid.unlink(a.plaidItemId).catch(() => {});
+                await store.saveAccount({ ...a, plaidAccountId: null, plaidItemId: null });
+              }}>Unlink</button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="faint small">Balances refresh while the app is open, as often as Plaid gets new data from your bank (usually a few times a day). Some banks that sign in on their own website need extra setup in your Plaid dashboard first.</div>
+      {mapping && <MapAccounts accounts={mapping} onClose={() => setMapping(null)} />}
+    </>
+  );
+}
+
+function MapAccounts({ accounts, onClose }: { accounts: PlaidAccount[]; onClose: () => void }) {
+  const data = useData();
+  const { act } = useApp();
+  const [pick, setPick] = useState<Record<string, string>>(() => Object.fromEntries(accounts.map((p) => [p.account_id, ''])));
+  return (
+    <div className="card stack" style={{ background: 'var(--sunk)', borderColor: 'transparent' }}>
+      <b>Which pot is each account?</b>
+      {accounts.map((p) => (
+        <div className="row" key={p.account_id}>
+          <span style={{ flex: 1 }}>{p.institution ? `${p.institution} ` : ''}{p.name}{p.mask ? ` ••${p.mask}` : ''}<span className="faint small"> {typeof p.current === 'number' ? fmtExact(Math.round(p.current * 100)) : ''}</span></span>
+          <select className="input" style={{ width: 180 }} value={pick[p.account_id]} onChange={(e) => setPick({ ...pick, [p.account_id]: e.target.value })}>
+            <option value="">Don't track</option>
+            {data.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        </div>
+      ))}
+      <div className="row"><span className="spacer" /><button className="btn primary" onClick={async () => {
+        for (const p of accounts) {
+          const a = data.accounts.find((x) => x.id === pick[p.account_id]);
+          if (a) await store.saveAccount({ ...a, plaidAccountId: p.account_id, plaidItemId: p.item_id });
+        }
+        onClose();
+        act.syncNow();
+      }}>Save and refresh</button></div>
+    </div>
+  );
+}
+
+function Claude() {
+  const [path, setPath] = useState('');
+  const [db, setDb] = useState('');
+  useEffect(() => { mcpServerPath().then(setPath); dbPath().then(setDb); }, []);
+  const cfg = JSON.stringify({ mcpServers: { 'hoard': { command: 'node', args: ['--no-warnings', path, '--db', db] } } }, null, 2);
+  return (
+    <>
+      <div>Claude Desktop, Claude Code and other MCP apps can read your budget through a small read-only server that ships inside this app. It can answer "can I afford it", list bills and spending, and never changes anything.</div>
+      <Field label="Add this to Claude Desktop's config (Settings › Developer › Edit Config)"><div className="code">{cfg}</div></Field>
+      <div className="row"><button className="btn" onClick={() => navigator.clipboard.writeText(cfg)}>Copy</button><span className="faint small">Needs Node 22.13 or newer on this Mac.</span></div>
+    </>
+  );
+}
+
+function Siri() {
+  const [path, setPath] = useState('');
+  const [db, setDb] = useState('');
+  useEffect(() => { mcpServerPath().then(setPath); dbPath().then(setDb); }, []);
+  const script = `export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"\nnode --no-warnings "${path}" --db "${db}" afford "$1" fun`;
+  return (
+    <>
+      <div>Make a Shortcut called <b>Can I afford it</b>, then say "Hey Siri, can I afford it" and tell it the price.</div>
+      <ol style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
+        <li>Open Shortcuts and make a new shortcut named Can I afford it.</li>
+        <li>Add <b>Ask for Input</b>, set to Number, with the prompt "How much?".</li>
+        <li>Add <b>Run Shell Script</b>. Set Pass Input to "as arguments" and paste the script below.</li>
+        <li>Add <b>Speak Text</b> (or Show Result) with the Shell Script Result.</li>
+      </ol>
+      <div className="code">{script}</div>
+      <div className="row"><button className="btn" onClick={() => navigator.clipboard.writeText(script)}>Copy script</button><span className="faint small">Change "fun" to "living" for an everyday purchase. Needs Node 22.13 or newer.</span></div>
+    </>
+  );
+}
+
+function Data({ onClose }: { onClose: () => void }) {
+  const data = useData();
+  const { act } = useApp();
+  const [db, setDb] = useState('');
+  const [confirm, setConfirm] = useState(false);
+  useEffect(() => { dbPath().then(setDb); }, []);
+  const name = (id: string | null | undefined) => data.accounts.find((a) => a.id === id)?.name ?? '';
+  return (
+    <>
+      <Field label="Your budget file"><div className="code">{db}</div></Field>
+      <div className="row" style={{ flexWrap: 'wrap' }}>
+        <button className="btn" onClick={() => saveTextFile(`hoard-${today()}.json`, JSON.stringify({ app: 'hoard', version: 1, ...data }, null, 2))}>Back up (JSON)</button>
+        <button className="btn" onClick={() => saveTextFile(`transactions-${today()}.csv`, toCsv([
+          ['Date', 'Description', 'Amount', 'Account', 'Counts against', 'Category', 'Kind', 'Pending', 'Estimate', 'Note'],
+          ...[...data.transactions].sort((a, b) => a.date.localeCompare(b.date)).flatMap((t) => (t.splits?.length
+            ? t.splits.map((s) => [t.date, t.description, (s.amountCents / 100).toFixed(2), name(t.accountId), name(s.potAccountId ?? t.accountId), s.category, t.kind, t.pending ? 'yes' : '', t.estimated ? 'yes' : '', t.note ?? ''])
+            : [[t.date, t.description, (t.amountCents / 100).toFixed(2), name(t.accountId), name(t.potAccountId ?? t.accountId), t.category, t.kind, t.pending ? 'yes' : '', t.estimated ? 'yes' : '', t.note ?? '']])),
+        ]))}>Export CSV for Google Sheets</button>
+        <label className="btn">Restore a backup…<input type="file" accept=".json" hidden onChange={async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          try {
+            const j = JSON.parse(await f.text()) as BudgetData & { app?: string };
+            if (j.app !== 'hoard' || !Array.isArray(j.accounts)) throw new Error('not a Hoard backup');
+            await store.replaceAll({ accounts: j.accounts, plans: j.plans ?? [], bills: j.bills ?? [], transactions: j.transactions ?? [], checkins: j.checkins ?? [], goals: j.goals ?? [], settings: { ...data.settings, ...j.settings } });
+            act.toast('Backup restored'); onClose();
+          } catch (err) { act.toast(`Couldn't restore: ${String(err).replace(/^Error:\s*/, '')}`); }
+        }} /></label>
+      </div>
+      <div className="row" style={{ marginTop: 10 }}>
+        {!confirm ? <button className="btn danger" onClick={() => setConfirm(true)}>Erase everything…</button> : <>
+          <span>This deletes every account, transaction and check-in in the app. Your bank is not touched.</span>
+          <button className="btn" onClick={() => setConfirm(false)}>Keep</button>
+          <button className="btn danger" onClick={async () => { await store.replaceAll({ accounts: [], plans: [], bills: [], transactions: [], checkins: [], goals: [], settings: data.settings }); act.toast('Erased'); onClose(); }}>Erase</button>
+        </>}
+      </div>
+    </>
+  );
+}
