@@ -141,6 +141,34 @@ fn write_markdown_files(dir: String, files: Vec<NoteFile>) -> Result<usize, Stri
     Ok(files.len())
 }
 
+/// The report page waiting to be printed. Served only to Hoard's own print window, from memory.
+#[derive(Default)]
+struct PrintPage(std::sync::Mutex<String>);
+
+/// Opens a report in its own window and shows the Mac print sheet, where PDF > Save as PDF writes the file.
+/// The page comes from memory through the hoardprint: scheme, so nothing is written to disk or sent anywhere.
+#[tauri::command]
+fn print_report(app: tauri::AppHandle, html: String, title: String) -> Result<(), String> {
+    use tauri::webview::PageLoadEvent;
+    use tauri::{WebviewUrl, WebviewWindowBuilder};
+    *app.state::<PrintPage>().0.lock().map_err(|e| e.to_string())? = html;
+    if let Some(old) = app.get_webview_window("print") {
+        let _ = old.destroy();
+    }
+    let url = "hoardprint://localhost/report.html".parse::<tauri::Url>().map_err(|e| e.to_string())?;
+    WebviewWindowBuilder::new(&app, "print", WebviewUrl::CustomProtocol(url))
+        .title(&title)
+        .inner_size(860.0, 1000.0)
+        .on_page_load(|w, payload| {
+            if payload.event() == PageLoadEvent::Finished {
+                let _ = w.print();
+            }
+        })
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// Today's spending room in the Mac menu bar. A None title takes the item away.
 #[tauri::command]
 fn set_menu_bar_room(app: tauri::AppHandle, title: Option<String>, tooltip: Option<String>) -> Result<(), String> {
@@ -204,6 +232,7 @@ fn menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> 
         .item(&item("import", "Import Bank CSV…", Some("Cmd+Shift+I"))?)
         .item(&item("import_receipt", "Import Receipt…", Some("Cmd+Shift+R"))?)
         .item(&item("export_markdown", "Export to Obsidian…", Some("Cmd+Shift+E"))?)
+        .item(&item("export_pdf", "Export as PDF…", Some("Cmd+P"))?)
         .item(&item("sync", "Refresh Banks", Some("Cmd+R"))?)
         .separator()
         .item(&PredefinedMenuItem::close_window(app, None)?)
@@ -264,6 +293,16 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
+        .manage(PrintPage::default())
+        .register_uri_scheme_protocol("hoardprint", |ctx, _request| {
+            let html = ctx.app_handle().state::<PrintPage>().0.lock().map(|h| h.clone()).unwrap_or_default();
+            tauri::http::Response::builder()
+                .header("Content-Type", "text/html; charset=utf-8")
+                // The page is plain HTML and CSS: no scripts, no outside requests.
+                .header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:")
+                .body(html.into_bytes())
+                .unwrap()
+        })
         .setup(|app| {
             let m = menu(app.handle())?;
             app.set_menu(m)?;
@@ -282,6 +321,7 @@ pub fn run() {
             read_text_file,
             write_markdown_files,
             set_menu_bar_room,
+            print_report,
             secrets::secret_set,
             secrets::secret_has,
             secrets::secret_delete,

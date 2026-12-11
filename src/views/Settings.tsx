@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { today } from '../core/dates';
+import { monthName, monthOf, today } from '../core/dates';
 import { fmtExact } from '../core/money';
 import { CATEGORIES, type BudgetData, type Settings as S } from '../core/types';
 import { toCsv } from '../csv';
-import { dbPath, deleteSecret, exportMarkdown, hasSecret, mcpServerPath, plaid, receiptsFolder, saveTextFile, setSecret, type PlaidAccount, type SecretName } from '../native';
+import { dbPath, deleteSecret, exportMarkdown, hasSecret, mcpServerPath, plaid, printReport, receiptsFolder, saveTextFile, setSecret, type PlaidAccount, type SecretName } from '../native';
 import { buildMarkdownExport } from '../core/markdown';
+import { buildReport, REPORTS, type ReportKind } from '../core/pdf';
 import type { Actions } from '../ui/ctx';
 import { linkBank } from '../plaid';
 import { isTauri, store, useData } from '../store';
@@ -293,6 +294,44 @@ export async function runObsidianExport(act: Actions) {
   }
 }
 
+/** Months with any entries, newest first, always including this month. */
+function reportMonths(data: BudgetData): string[] {
+  const set = new Set([monthOf(today()), ...data.transactions.map((t) => monthOf(t.date)), ...data.closes.map((c) => c.month)]);
+  return [...set].filter((m) => m <= monthOf(today())).sort().reverse();
+}
+
+/** Kami-styled report pages, printed to PDF by the Mac's own print sheet. */
+function PdfExport() {
+  const data = useData();
+  const { act } = useApp();
+  const months = reportMonths(data);
+  const [kind, setKind] = useState<ReportKind>('monthly');
+  const [month, setMonth] = useState(months[0]);
+  const info = REPORTS.find((r) => r.kind === kind)!;
+  const go = async () => {
+    try {
+      const html = buildReport(kind, data, month, today());
+      await printReport(html, `Hoard ${monthName(month)} ${month.slice(0, 4)} ${info.name.toLowerCase()}`);
+    } catch (err) {
+      act.toast(`Couldn't make the PDF: ${String(err).replace(/^Error:\s*/, '')}`);
+    }
+  };
+  return (
+    <Field label="Export as PDF">
+      <div className="row" style={{ flexWrap: 'wrap' }}>
+        <select value={kind} onChange={(e) => setKind(e.target.value as ReportKind)}>
+          {REPORTS.map((r) => <option key={r.kind} value={r.kind}>{r.name}</option>)}
+        </select>
+        <select value={month} onChange={(e) => setMonth(e.target.value)}>
+          {months.map((m) => <option key={m} value={m}>{monthName(m)} {m.slice(0, 4)}</option>)}
+        </select>
+        <button className="btn primary" onClick={go}>Export as PDF…</button>
+      </div>
+      <div className="faint small" style={{ marginTop: 6 }}>{info.blurb} {isTauri ? 'In the print window, choose PDF, then Save as PDF.' : 'In the print dialog, choose Save as PDF.'}</div>
+    </Field>
+  );
+}
+
 function Data({ onClose }: { onClose: () => void }) {
   const data = useData();
   const { act } = useApp();
@@ -303,6 +342,7 @@ function Data({ onClose }: { onClose: () => void }) {
   return (
     <>
       <Field label="Your budget file"><div className="code">{db}</div></Field>
+      <PdfExport />
       <div className="row" style={{ flexWrap: 'wrap' }}>
         <button className="btn" onClick={() => saveTextFile(`hoard-${today()}.json`, JSON.stringify({ app: 'hoard', version: 1, ...data }, null, 2))}>Back up (JSON)</button>
         <button className="btn" onClick={() => saveTextFile(`transactions-${today()}.csv`, toCsv([

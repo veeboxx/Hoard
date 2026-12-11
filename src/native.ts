@@ -125,3 +125,14 @@ export async function setMenuBarRoom(title: string | null, tooltip?: string): Pr
   if (!isTauri) return;
   await invoke('set_menu_bar_room', { title, tooltip: tooltip ?? null });
 }
+
+/** Opens a report page and the print sheet, where PDF > Save as PDF writes the file. Nothing leaves the Mac. */
+export async function printReport(html: string, title: string): Promise<void> {
+  if (isTauri) { await invoke('print_report', { html, title }); return; }
+  // Browser preview: print from a hidden frame.
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  frame.srcdoc = html;
+  frame.onload = () => { frame.contentWindow?.print(); setTimeout(() => frame.remove(), 60_000); };
+  document.body.appendChild(frame);
+}

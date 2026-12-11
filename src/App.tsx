@@ -115,6 +115,7 @@ export function App() {
       else if (id === 'import') act.importCsv();
       else if (id === 'import_receipt') act.receipt();
       else if (id === 'export_markdown') runObsidianExport(act);
+      else if (id === 'export_pdf') act.settings('data');
       else if (id === 'settings') act.settings();
       else if (id === 'toggle_split') toggleSplit();
       else if (id === 'sync') act.syncNow();

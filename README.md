@@ -53,6 +53,10 @@ For Siri, add a second Shortcut: **Dictate Text**, then **Run Shell Script** wit
 
 File > Export to Obsidian… (⌘⇧E), or Settings > Data, writes one Markdown note per month (stashes, savings, bills, categories and every transaction by day) plus a `Hoard.md` index. Pick a folder inside your vault; exporting again updates the same notes.
 
+## PDF reports
+
+File > Export as PDF… (⌘P), or Settings > Data, makes a printable report for any month: a monthly report (stashes, bills, spending by category, savings), a close-out summary (what moved to savings and how next month starts; an open month shows as a preview), or a transaction list. Hoard opens the report and the Mac print sheet: choose PDF > Save as PDF. The page is built on your Mac with system fonts (Charter), and nothing is sent anywhere. The look follows Kami's parchment design (github.com/tw93/kami).
+
 ## Extras (Settings > Features)
 
 Each of these has its own switch, and all four start on.
