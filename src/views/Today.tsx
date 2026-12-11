@@ -9,6 +9,7 @@ import { store, useData } from '../store';
 import { Bar, Icon, Money, MoneyInput, Seg } from '../ui/kit';
 import { useApp } from '../ui/ctx';
 import { Coin, goblinSays } from '../ui/goblin';
+import { EatingOutCard, WaitOnIt, WishlistCard } from './Extras';
 
 export function Today() {
   const data = useData();
@@ -43,6 +44,7 @@ export function Today() {
             <PotRow p={s.fun} daysLeft={s.clock.daysLeft} />
           </div>
           <Afford />
+          <EatingOutCard />
           {targets.length > 0 && (
             <div className="card">
               <h3>Category targets</h3>
@@ -63,6 +65,7 @@ export function Today() {
               <div className="muted small" style={{ marginTop: 6 }}>Each has a guessed stash. One tap confirms or swaps it.</div>
             </div>
           )}
+          <WishlistCard />
           {moves.length > 0 && (
             <div className="card">
               <h3>Stashes to even up</h3>
@@ -183,6 +186,7 @@ export function Afford({ compact }: { compact?: boolean }) {
           <div>{a.answer}</div>
           {a.tradeoffs.length > 0 && <ul>{a.tradeoffs.map((t) => <li key={t}>{t}</li>)}</ul>}
           {a.caution && <div className="small muted" style={{ marginTop: 8 }}>{a.caution}</div>}
+          <WaitOnIt priceCents={a.amountCents} pot={pot} />
         </div>
       )}
       {!a && !compact && <div className="faint small" style={{ marginTop: 10 }}>Type a price. The answer shows what it does to the rest of the month, not just whether the money is there.</div>}

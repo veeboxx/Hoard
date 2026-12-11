@@ -359,3 +359,37 @@ select.input { -webkit-appearance: none; appearance: none; line-height: 1.3; pad
 :root.reduced .goblin-svg *, :root.reduced .coin { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .goblin-svg *, .coin { animation: none !important; } }
 @keyframes gBlink { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+
+/* Extras: wishlist, eating out challenge, feature switches, savings celebrations */
+.wish-add { display: grid; gap: 10px; padding: 4px 0 14px; }
+.li.wish { align-items: flex-start; }
+.li.wish .amt { padding-top: 1px; }
+.li.wish.due b { color: var(--text); }
+.wait-on-it { margin-top: 12px; gap: 8px; flex-wrap: wrap; }
+.wait-on-it .input { flex: 1 1 160px; min-width: 0; }
+.card .big { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
+.streak-bars { position: relative; display: flex; align-items: flex-end; gap: 6px; height: 64px; margin-top: 14px; }
+.streak-limit { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--text-3); pointer-events: none; }
+.streak-bar { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.streak-bar i { display: block; width: 100%; height: 100%; border-radius: 4px 4px 0 0; transform-origin: bottom; background: var(--good); opacity: .75; transition: transform 420ms var(--ease); }
+.streak-bar.over i { background: var(--warn); }
+.streak-bar.now i { opacity: 1; outline: 2px solid var(--raise); outline-offset: -2px; }
+.feature { padding: 14px 0; border-top: 1px solid var(--line); }
+.feature:first-child { border-top: 0; padding-top: 4px; }
+.feature-more { margin-top: 12px; }
+.switch { flex: none; position: relative; width: 38px; height: 22px; border-radius: 11px; border: 0; padding: 0; background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); transition: background-color 180ms var(--ease); }
+.switch i { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--knob); box-shadow: var(--knob-shadow); transition: transform 180ms var(--spring); }
+.switch.on { background: var(--accent-fill); box-shadow: none; }
+.switch.on i { transform: translateX(16px); }
+.celebrate { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; pointer-events: auto; }
+.celebrate-card { display: grid; justify-items: center; gap: 6px; max-width: 360px; padding: 24px 28px; text-align: center; background: var(--raise); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow-lift); animation: pop 520ms var(--spring) both; }
+.celebrate-card b { font-size: 20px; }
+.celebrate-icon { width: 34px; height: 34px; color: var(--good); }
+.celebrate-bits { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.celebrate-bits .bit { position: absolute; top: -24px; left: var(--x); width: 9px; height: 14px; border-radius: 2px; animation: fall 2600ms var(--ease) var(--d) both; }
+.celebrate-bits .b0 { background: var(--good); } .celebrate-bits .b1 { background: var(--living); } .celebrate-bits .b2 { background: var(--fun); } .celebrate-bits .b3 { background: var(--accent); }
+:root.goblin .celebrate-bits .bit { background: none; width: auto; height: auto; }
+@keyframes fall { from { transform: translateY(0) rotate(0); opacity: 1; } to { transform: translateY(110vh) rotate(var(--r)); opacity: .2; } }
+:root.reduced .celebrate-bits { display: none; }
+:root.reduced .celebrate-card { animation: fadeIn var(--dur) var(--ease) both; }
+@media (prefers-reduced-motion: reduce) { .celebrate-bits { display: none; } .celebrate-card { animation: none; } }

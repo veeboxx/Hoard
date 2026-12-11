@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { accountBalance, inbox } from './core/budget';
 import { fmt } from './core/money';
 import type { Transaction } from './core/types';
-import { onMenu } from './native';
+import { onMenu, setMenuBarRoom } from './native';
+import { menuBarRoom } from './core/extras';
+import { Celebrations } from './views/Extras';
 import { syncAll } from './plaid';
 import { isTauri, store, useData } from './store';
 import { AppCtx, VIEWS, type Actions, type ViewId } from './ui/ctx';
@@ -50,6 +52,10 @@ export function App() {
   useEffect(() => { document.documentElement.classList.toggle('reduced', data.settings.motion === 'reduced'); }, [data.settings.motion]);
   useEffect(() => { applyTheme(data.settings.theme); }, [data.settings.theme]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), toast.undo ? 6000 : 3200); return () => clearTimeout(t); }, [toast]);
+
+  // Today's spending room in the Mac menu bar, when that feature is on.
+  const room = data.settings.features.menuBar && data.accounts.length ? menuBarRoom(data, day) : null;
+  useEffect(() => { setMenuBarRoom(room?.title ?? null, room?.tooltip).catch(() => {}); }, [room?.title, room?.tooltip]);
 
   const showToast = useCallback((msg: string, undo = false) => setToast({ msg, undo, n: Date.now() }), []);
 
@@ -173,6 +179,7 @@ export function App() {
       {modal?.k === 'import' && <AppCtx.Provider value={{ ...ctx, narrow: false }}><ImportSheet onClose={() => setModal(null)} /></AppCtx.Provider>}
       {modal?.k === 'receipt' && <AppCtx.Provider value={{ ...ctx, narrow: false }}><ReceiptSheet text={modal.text} noteName={modal.name} onClose={() => setModal(null)} /></AppCtx.Provider>}
       {modal?.k === 'settings' && <AppCtx.Provider value={{ ...ctx, narrow: false }}><SettingsSheet section={modal.section} onClose={() => setModal(null)} /></AppCtx.Provider>}
+      <AppCtx.Provider value={{ ...ctx, narrow: false }}><Celebrations /></AppCtx.Provider>
       {toast && (
         <div className="toast" key={toast.n}>
           <span>{toast.msg}</span>

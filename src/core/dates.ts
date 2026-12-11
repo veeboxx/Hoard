@@ -42,6 +42,18 @@ export function daysBetween(a: Day, b: Day): number {
   return Math.round((tb - ta) / 86400000);
 }
 
+export function addDays(day: Day, k: number): Day {
+  const p = parts(day);
+  return today(new Date(p.y, p.m - 1, p.d + k));
+}
+
+/** The Monday that starts the week holding this day. */
+export function weekStart(day: Day): Day {
+  const p = parts(day);
+  const wd = new Date(p.y, p.m - 1, p.d).getDay(); // 0 is Sunday
+  return addDays(day, -((wd + 6) % 7));
+}
+
 const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const shortMonths = monthNames.map((m) => m.slice(0, 3));
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];

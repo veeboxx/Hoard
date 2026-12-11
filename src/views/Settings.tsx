@@ -1,19 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { today } from '../core/dates';
 import { fmtExact } from '../core/money';
-import type { BudgetData, Settings as S } from '../core/types';
+import { CATEGORIES, type BudgetData, type Settings as S } from '../core/types';
 import { toCsv } from '../csv';
 import { dbPath, deleteSecret, exportMarkdown, hasSecret, mcpServerPath, plaid, receiptsFolder, saveTextFile, setSecret, type PlaidAccount, type SecretName } from '../native';
 import { buildMarkdownExport } from '../core/markdown';
 import type { Actions } from '../ui/ctx';
 import { linkBank } from '../plaid';
 import { isTauri, store, useData } from '../store';
-import { Field, Icon, Seg, Sheet } from '../ui/kit';
+import { Field, Icon, MoneyInput, Seg, Sheet } from '../ui/kit';
 import { THEMES, type ThemeInfo } from '../ui/themes';
 import { useApp } from '../ui/ctx';
 
-type Section = 'general' | 'appearance' | 'ai' | 'plaid' | 'claude' | 'siri' | 'data';
-const SECTIONS: [Section, string][] = [['general', 'General'], ['appearance', 'Appearance'], ['ai', 'Chat model'], ['plaid', 'Bank links'], ['claude', 'Claude (MCP)'], ['siri', 'Siri'], ['data', 'Data']];
+type Section = 'general' | 'appearance' | 'features' | 'ai' | 'plaid' | 'claude' | 'siri' | 'data';
+const SECTIONS: [Section, string][] = [['general', 'General'], ['appearance', 'Appearance'], ['features', 'Features'], ['ai', 'Chat model'], ['plaid', 'Bank links'], ['claude', 'Claude (MCP)'], ['siri', 'Siri'], ['data', 'Data']];
 
 export function SettingsSheet({ section, onClose }: { section?: string; onClose: () => void }) {
   const [tab, setTab] = useState<Section>((section as Section) ?? 'general');
@@ -23,6 +23,7 @@ export function SettingsSheet({ section, onClose }: { section?: string; onClose:
       <div key={tab} style={{ animation: 'fadeUp var(--dur) var(--ease)' }} className="stack">
         {tab === 'general' && <General />}
         {tab === 'appearance' && <Appearance />}
+        {tab === 'features' && <FeaturesPane />}
         {tab === 'ai' && <Ai />}
         {tab === 'plaid' && <Plaid />}
         {tab === 'claude' && <Claude />}
@@ -43,6 +44,42 @@ function General() {
   return (
     <>
       <Field label="Remind me to check in after" hint="Balances older than this are labeled as estimates."><select className="input" value={s.staleDays} onChange={(e) => set({ staleDays: Number(e.target.value) })}>{[3, 5, 7, 10, 14].map((d) => <option key={d} value={d}>{d} days</option>)}</select></Field>
+    </>
+  );
+}
+
+function Toggle({ on, label, hint, onChange, children }: { on: boolean; label: string; hint: string; onChange: (v: boolean) => void; children?: ReactNode }) {
+  return (
+    <div className="feature">
+      <div className="row" style={{ alignItems: 'flex-start' }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <b>{label}</b>
+          <div className="faint small" style={{ marginTop: 2 }}>{hint}</div>
+        </div>
+        <button type="button" role="switch" aria-checked={on} aria-label={label} className={`switch ${on ? 'on' : ''}`} onClick={() => onChange(!on)}><i /></button>
+      </div>
+      {on && children && <div className="feature-more">{children}</div>}
+    </div>
+  );
+}
+
+function FeaturesPane() {
+  const [s, set] = useSettings();
+  const f = s.features;
+  const flip = (k: keyof typeof f) => (v: boolean) => set({ features: { ...f, [k]: v } });
+  return (
+    <>
+      <Toggle on={f.wishlist} onChange={flip('wishlist')} label="Wishlist with a wait" hint="Park something you want. After the wait, Hoard asks whether you still want it and whether it still fits.">
+        <Field label="Wait before checking back"><select className="input" value={s.wishWaitDays} onChange={(e) => set({ wishWaitDays: Number(e.target.value) })}>{[1, 2, 3, 5, 7, 14, 30].map((d) => <option key={d} value={d}>{d} {d === 1 ? 'day' : 'days'}</option>)}</select></Field>
+      </Toggle>
+      <Toggle on={f.menuBar} onChange={flip('menuBar')} label="Menu bar number" hint="Today's spending room, Living and Fun together, sits in your Mac's menu bar." />
+      <Toggle on={f.eatingOut} onChange={flip('eatingOut')} label="Eating out challenge" hint="Set a weekly limit and build a streak of weeks under it. Weeks run Monday to Sunday.">
+        <div className="row" style={{ flexWrap: 'wrap', gap: 12 }}>
+          <Field label="Weekly limit"><div style={{ width: 120 }}><MoneyInput cents={s.eatingOutWeeklyCents} onChange={(c) => set({ eatingOutWeeklyCents: c ?? 0 })} /></div></Field>
+          <Field label="Category"><select className="input" value={s.eatingOutCategory} onChange={(e) => set({ eatingOutCategory: e.target.value })}>{CATEGORIES.filter((c) => !['Bills', 'Income', 'Transfer', 'Adjustment', 'Uncategorized'].includes(c)).map((c) => <option key={c} value={c}>{c}</option>)}</select></Field>
+        </div>
+      </Toggle>
+      <Toggle on={f.celebrations} onChange={flip('celebrations')} label="Savings celebrations" hint="A short animation when a savings goal passes 25, 50, 75 and 100%. Calm animations keep it still." />
     </>
   );
 }

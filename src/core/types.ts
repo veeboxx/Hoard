@@ -106,6 +106,28 @@ export interface Goal {
   startingCents: Cents;
 }
 
+/** Something you'd like to buy, parked for a few days before you decide. */
+export interface WishItem {
+  id: string;
+  name: string;
+  priceCents: Cents;
+  /** Which stash it would come from. */
+  pot: 'fun' | 'living' | 'savings';
+  addedOn: Day;
+  /** The day Hoard checks back with you. */
+  checkOn: Day;
+  status: 'waiting' | 'bought' | 'skipped';
+  decidedOn?: Day | null;
+}
+
+/** Extras that can each be switched off in Settings > Features. */
+export interface Features {
+  wishlist: boolean;
+  menuBar: boolean;
+  eatingOut: boolean;
+  celebrations: boolean;
+}
+
 /** The look. Add new theme ids here and in ui/themes.ts. */
 export type ThemeId = 'quiet' | 'goblin';
 
@@ -124,7 +146,19 @@ export interface Settings {
   motion: 'full' | 'reduced';
   /** Look: the calm default, or goblin mode with dice for dollars and a goblin in the sidebar. */
   theme: ThemeId;
+  features: Features;
+  /** Days a wishlist item waits before Hoard checks back. */
+  wishWaitDays: number;
+  wishlist: WishItem[];
+  /** Weekly limit for the eating out challenge. */
+  eatingOutWeeklyCents: Cents;
+  /** Which category the challenge watches. */
+  eatingOutCategory: string;
+  /** The highest milestone (25, 50, 75 or 100) already celebrated for each savings goal. */
+  celebrated: Record<string, number>;
 }
+
+export const DEFAULT_FEATURES: Features = { wishlist: true, menuBar: true, eatingOut: true, celebrations: true };
 
 export const DEFAULT_SETTINGS: Settings = {
   staleDays: 7,
@@ -137,6 +171,12 @@ export const DEFAULT_SETTINGS: Settings = {
   categoryTargets: {},
   motion: 'full',
   theme: 'quiet',
+  features: { ...DEFAULT_FEATURES },
+  wishWaitDays: 2,
+  wishlist: [],
+  eatingOutWeeklyCents: 6000,
+  eatingOutCategory: 'Eating out',
+  celebrated: {},
 };
 
 /** What happened when a month was closed out. One per month; undoing it removes its transfers. */

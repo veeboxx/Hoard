@@ -119,3 +119,9 @@ export async function exportMarkdown(files: { name: string; contents: string }[]
   await invoke('write_markdown_files', { dir, files });
   return dir;
 }
+
+/** The number in the Mac menu bar. Pass null to take it away. */
+export async function setMenuBarRoom(title: string | null, tooltip?: string): Promise<void> {
+  if (!isTauri) return;
+  await invoke('set_menu_bar_room', { title, tooltip: tooltip ?? null });
+}

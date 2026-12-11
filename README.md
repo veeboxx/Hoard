@@ -53,6 +53,19 @@ For Siri, add a second Shortcut: **Dictate Text**, then **Run Shell Script** wit
 
 File > Export to Obsidian… (⌘⇧E), or Settings > Data, writes one Markdown note per month (stashes, savings, bills, categories and every transaction by day) plus a `Hoard.md` index. Pick a folder inside your vault; exporting again updates the same notes.
 
+## Extras (Settings > Features)
+
+Each of these has its own switch, and all four start on.
+
+- **Wishlist with a wait:** park something you want, from the Wishlist card or from "Can I afford it?". After the wait (2 days unless you change it), Hoard asks whether you still want it and shows whether it still fits. Skipped items add up as money kept in your stashes.
+- **Menu bar number:** today's spending room, Living and Fun together, in your Mac's menu bar. Click it to open Hoard.
+- **Eating out challenge:** a weekly limit and a streak of weeks under it. Weeks run Monday to Sunday. You can point it at another category.
+- **Savings celebrations:** a short animation when a savings goal passes 25, 50, 75 and 100%. With Calm animations it stays still.
+
+## Theme
+
+Settings > Appearance has Quiet native and Goblin mode, where dollars are gold coins and a goblin keeps watch in the sidebar.
+
 ## Ask your budget (chat)
 
 In Settings > Chat model, add an Anthropic or OpenAI key (kept in the Keychain), or point it at a local model such as Ollama at `http://localhost:11434/v1`. With nothing set, "can I afford" questions still work offline.

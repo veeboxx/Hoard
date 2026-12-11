@@ -52,11 +52,16 @@ export function upsertSql(spec: TableSpec, rec: Record<string, unknown>): { sql:
   return { sql: `INSERT INTO ${spec.table} (${cols.join(', ')}) VALUES (${ph}) ON CONFLICT(${snake(spec.key)}) DO UPDATE SET ${upd}`, vals };
 }
 
+/** Fills in anything newer than the saved settings, including each feature switch. */
+export function normalizeSettings(saved: Partial<Settings> | null | undefined): Settings {
+  return { ...DEFAULT_SETTINGS, ...(saved ?? {}), features: { ...DEFAULT_SETTINGS.features, ...(saved?.features ?? {}) } };
+}
+
 export function settingsFrom(rows: { key: string; value: string }[]): Settings {
   const r = rows.find((x) => x.key === 'settings');
   if (!r) return { ...DEFAULT_SETTINGS };
   try {
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(r.value) };
+    return normalizeSettings(JSON.parse(r.value));
   } catch {
     return { ...DEFAULT_SETTINGS };
   }

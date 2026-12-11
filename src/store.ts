@@ -2,7 +2,7 @@
 // straight to the local SQLite file (or to localStorage when running in a plain browser for development).
 
 import { useSyncExternalStore } from 'react';
-import { TABLES, type TableName, dataFromRows, upsertSql } from './core/schema';
+import { TABLES, type TableName, dataFromRows, normalizeSettings, upsertSql } from './core/schema';
 import type { Account, Bill, BudgetData, Checkin, Goal, MonthClose, MonthPlan, Role, Settings, Split, Transaction } from './core/types';
 import { DEFAULT_SETTINGS } from './core/types';
 import { buildCheckin, buildSettle, buildTransfer, newId, nowIso } from './core/ops';
@@ -107,7 +107,8 @@ class Store {
 
   async init() {
     try {
-      this.data = await this.adapter.loadAll();
+      const d = await this.adapter.loadAll();
+      this.data = { ...d, settings: normalizeSettings(d.settings) };
     } catch (e) {
       this.error = `Couldn't open the database: ${String(e)}`;
     }
@@ -346,7 +347,8 @@ class Store {
   async deleteGoal(id: string) { await this.drop('goals', this.data.goals, 'id', id); this.emit(); }
   async saveSettings(s: Settings) { this.data.settings = s; await this.adapter.saveSettings(s); this.emit(); }
 
-  async replaceAll(d: BudgetData) {
+  async replaceAll(input: BudgetData) {
+    const d = { ...input, settings: normalizeSettings(input.settings) };
     await this.adapter.replaceAll(d);
     this.data = structuredClone(d);
     this.undoStack = [];

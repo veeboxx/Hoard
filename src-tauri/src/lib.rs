@@ -141,6 +141,41 @@ fn write_markdown_files(dir: String, files: Vec<NoteFile>) -> Result<usize, Stri
     Ok(files.len())
 }
 
+/// Today's spending room in the Mac menu bar. A None title takes the item away.
+#[tauri::command]
+fn set_menu_bar_room(app: tauri::AppHandle, title: Option<String>, tooltip: Option<String>) -> Result<(), String> {
+    use tauri::tray::TrayIconBuilder;
+    const ID: &str = "room";
+    let Some(title) = title else {
+        let _ = app.remove_tray_by_id(ID);
+        return Ok(());
+    };
+    if let Some(tray) = app.tray_by_id(ID) {
+        tray.set_title(Some(title.as_str())).map_err(|e| e.to_string())?;
+        tray.set_tooltip(tooltip.as_deref()).map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    let open = MenuItemBuilder::with_id("tray_open", "Open Hoard").build(&app).map_err(|e| e.to_string())?;
+    let quit = MenuItemBuilder::with_id("tray_quit", "Quit Hoard").build(&app).map_err(|e| e.to_string())?;
+    let menu = MenuBuilder::new(&app).item(&open).separator().item(&quit).build().map_err(|e| e.to_string())?;
+    let mut b = TrayIconBuilder::with_id(ID).title(&title).menu(&menu).on_menu_event(|app, event| match event.id().as_ref() {
+        "tray_open" => {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.show();
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }
+        "tray_quit" => app.exit(0),
+        _ => {}
+    });
+    if let Some(t) = tooltip {
+        b = b.tooltip(t);
+    }
+    b.build(&app).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 fn menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     let item = |id: &str, label: &str, accel: Option<&str>| {
         let b = MenuItemBuilder::with_id(id, label);
@@ -246,6 +281,7 @@ pub fn run() {
             receipts_folder,
             read_text_file,
             write_markdown_files,
+            set_menu_bar_room,
             secrets::secret_set,
             secrets::secret_has,
             secrets::secret_delete,
