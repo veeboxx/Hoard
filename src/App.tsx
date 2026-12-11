@@ -15,6 +15,8 @@ import { Insights } from './views/Insights';
 import { Chat } from './views/Chat';
 import { TxSheet } from './views/TxSheet';
 import { ImportSheet } from './views/ImportSheet';
+import { GoblinCorner } from './ui/goblin';
+import { applyTheme } from './ui/themes';
 import { ReceiptSheet } from './views/ReceiptSheet';
 import { refreshReceipts, useReceiptNotes } from './receipts';
 import { SettingsSheet, runObsidianExport } from './views/Settings';
@@ -46,6 +48,7 @@ export function App() {
   const [splitEntered, setSplitEntered] = useState(false);
 
   useEffect(() => { document.documentElement.classList.toggle('reduced', data.settings.motion === 'reduced'); }, [data.settings.motion]);
+  useEffect(() => { applyTheme(data.settings.theme); }, [data.settings.theme]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), toast.undo ? 6000 : 3200); return () => clearTimeout(t); }, [toast]);
 
   const showToast = useCallback((msg: string, undo = false) => setToast({ msg, undo, n: Date.now() }), []);
@@ -147,6 +150,7 @@ export function App() {
             <span className={`dot ${a.role}`} /><span>{a.name}</span><span className="amt num small">{fmt(accountBalance(data, a.id, day).cents)}</span>
           </div>
         ))}
+        {data.settings.theme === 'goblin' && <AppCtx.Provider value={{ ...ctx, narrow: false }}><GoblinCorner /></AppCtx.Provider>}
         <div className="side-foot">
           {linked && <button className="btn ghost" style={{ justifyContent: 'flex-start' }} onClick={() => act.syncNow()} disabled={syncing}><Icon name="refresh" className={syncing ? 'spin' : ''} />{syncing ? 'Refreshing…' : 'Refresh banks'}</button>}
           <button className="btn ghost" style={{ justifyContent: 'flex-start' }} onClick={() => act.settings()}><Icon name="gear" />Settings</button>

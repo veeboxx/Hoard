@@ -106,6 +106,9 @@ export interface Goal {
   startingCents: Cents;
 }
 
+/** The look. Add new theme ids here and in ui/themes.ts. */
+export type ThemeId = 'quiet' | 'goblin';
+
 export interface Settings {
   staleDays: number;
   aiProvider: 'anthropic' | 'openai' | 'none';
@@ -119,6 +122,8 @@ export interface Settings {
   categoryTargets: Record<string, Cents>;
   /** Animations: 'full' or 'reduced' (also follows the system's Reduce Motion). */
   motion: 'full' | 'reduced';
+  /** Look: the calm default, or goblin mode with dice for dollars and a goblin in the sidebar. */
+  theme: ThemeId;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -131,6 +136,7 @@ export const DEFAULT_SETTINGS: Settings = {
   plaidAutoMinutes: 30,
   categoryTargets: {},
   motion: 'full',
+  theme: 'quiet',
 };
 
 /** What happened when a month was closed out. One per month; undoing it removes its transfers. */

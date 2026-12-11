@@ -2,6 +2,8 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type Cents, fmt, fmtExact, toCents } from '../core/money';
 import { today, type Day } from '../core/dates';
 import type { Account, Role } from '../core/types';
+import { useData } from '../store';
+import { Coin } from './goblin';
 
 /** Today's date, rolling over at midnight. */
 export function useToday(): Day {
@@ -34,8 +36,14 @@ export function Money({ cents, exact, className, signed }: { cents: Cents; exact
     raf = requestAnimationFrame(step);
     return () => { cancelAnimationFrame(raf); from.current = cents; };
   }, [cents]);
+  const goblin = useData().settings.theme === 'goblin';
   const s = exact ? fmtExact(shown) : fmt(shown);
-  return <span className={`num ${className ?? ''}`}>{signed && shown > 0 ? '+' : ''}{s}</span>;
+  const sign = signed && shown > 0 ? '+' : '';
+  if (goblin && s.includes('$')) {
+    const [before, after] = s.split('$');
+    return <span className={`num ${className ?? ''}`}>{sign}{before}<Coin spin={cents} />{after}</span>;
+  }
+  return <span className={`num ${className ?? ''}`}>{sign}{s}</span>;
 }
 
 export function Bar({ share, pace, color, grow }: { share: number; pace?: number; color: string; grow?: boolean }) {

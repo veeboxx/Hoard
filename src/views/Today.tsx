@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { monthToClose } from '../core/close';
 import { CloseSheet } from './CloseSheet';
 import { canIAfford, categoryTargets, inbox, monthSummary, unsettledMoves, type Pot } from '../core/budget';
@@ -8,6 +8,7 @@ import type { Role } from '../core/types';
 import { store, useData } from '../store';
 import { Bar, Icon, Money, MoneyInput, Seg } from '../ui/kit';
 import { useApp } from '../ui/ctx';
+import { Coin, goblinSays } from '../ui/goblin';
 
 export function Today() {
   const data = useData();
@@ -158,11 +159,21 @@ export function Afford({ compact }: { compact?: boolean }) {
   const [amt, setAmt] = useState<Cents | null>(null);
   const [pot, setPot] = useState<Role>('fun');
   const a = amt && amt > 0 ? canIAfford(data, day, amt, pot) : null;
+  const goblin = data.settings.theme === 'goblin';
+  const said = useRef('');
+  useEffect(() => {
+    if (!goblin || !a) return;
+    const k = `${amt}-${pot}-${a.ok}`;
+    if (said.current === k) return;
+    said.current = k;
+    const t = window.setTimeout(() => goblinSays(a.ok ? 'happy' : 'worried', a.ok ? 'Yes! The hoard can spare it.' : 'Hmm. That one costs more than this pot holds. See the trade-offs.'), 700);
+    return () => window.clearTimeout(t);
+  });
   return (
     <div className="card">
       <h3>Can I afford it?</h3>
       <div className="row" style={{ flexWrap: 'wrap' }}>
-        <span className="muted" style={{ fontSize: 22 }}>$</span>
+        <span className="muted" style={{ fontSize: 22 }}>{goblin ? <Coin size="22px" spin={pot} /> : '$'}</span>
         <MoneyInput cents={amt} onChange={setAmt} className="afford-amt num" placeholder="70" />
         <span className="muted">from</span>
         <Seg value={pot} onChange={setPot} options={[['fun', 'Fun'], ['living', 'Living'], ['savings', 'Savings']]} />

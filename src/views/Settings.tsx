@@ -8,11 +8,12 @@ import { buildMarkdownExport } from '../core/markdown';
 import type { Actions } from '../ui/ctx';
 import { linkBank } from '../plaid';
 import { isTauri, store, useData } from '../store';
-import { Field, Seg, Sheet } from '../ui/kit';
+import { Field, Icon, Seg, Sheet } from '../ui/kit';
+import { THEMES, type ThemeInfo } from '../ui/themes';
 import { useApp } from '../ui/ctx';
 
-type Section = 'general' | 'ai' | 'plaid' | 'claude' | 'siri' | 'data';
-const SECTIONS: [Section, string][] = [['general', 'General'], ['ai', 'Chat model'], ['plaid', 'Bank links'], ['claude', 'Claude (MCP)'], ['siri', 'Siri'], ['data', 'Data']];
+type Section = 'general' | 'appearance' | 'ai' | 'plaid' | 'claude' | 'siri' | 'data';
+const SECTIONS: [Section, string][] = [['general', 'General'], ['appearance', 'Appearance'], ['ai', 'Chat model'], ['plaid', 'Bank links'], ['claude', 'Claude (MCP)'], ['siri', 'Siri'], ['data', 'Data']];
 
 export function SettingsSheet({ section, onClose }: { section?: string; onClose: () => void }) {
   const [tab, setTab] = useState<Section>((section as Section) ?? 'general');
@@ -21,6 +22,7 @@ export function SettingsSheet({ section, onClose }: { section?: string; onClose:
       <Seg value={tab} onChange={setTab} options={SECTIONS} />
       <div key={tab} style={{ animation: 'fadeUp var(--dur) var(--ease)' }} className="stack">
         {tab === 'general' && <General />}
+        {tab === 'appearance' && <Appearance />}
         {tab === 'ai' && <Ai />}
         {tab === 'plaid' && <Plaid />}
         {tab === 'claude' && <Claude />}
@@ -40,9 +42,54 @@ function General() {
   const [s, set] = useSettings();
   return (
     <>
-      <Field label="Animations"><Seg value={s.motion} onChange={(v) => set({ motion: v })} options={[['full', 'Full'], ['reduced', 'Calm']]} /></Field>
       <Field label="Remind me to check in after" hint="Balances older than this are labeled as estimates."><select className="input" value={s.staleDays} onChange={(e) => set({ staleDays: Number(e.target.value) })}>{[3, 5, 7, 10, 14].map((d) => <option key={d} value={d}>{d} days</option>)}</select></Field>
     </>
+  );
+}
+
+function Appearance() {
+  const [s, set] = useSettings();
+  return (
+    <>
+      <div>
+        <b>Theme</b>
+        <div className="faint small" style={{ marginTop: 2 }}>Changes colours, type and a few touches. Your numbers stay the same. Each theme follows your Mac's light or dark setting.</div>
+      </div>
+      <div className="theme-grid" role="radiogroup" aria-label="Theme">
+        {THEMES.map((t) => (
+          <button key={t.id} type="button" role="radio" aria-checked={s.theme === t.id} className={`theme-card ${s.theme === t.id ? 'on' : ''}`} onClick={() => set({ theme: t.id })}>
+            <ThemePreview t={t} />
+            <span className="theme-name">{t.name}{s.theme === t.id && <Icon name="check" className="icon-sm" />}</span>
+            <span className="faint small">{t.blurb}</span>
+          </button>
+        ))}
+      </div>
+      <Field label="Animations"><Seg value={s.motion} onChange={(v) => set({ motion: v })} options={[['full', 'Full'], ['reduced', 'Calm']]} /></Field>
+    </>
+  );
+}
+
+/** A tiny drawing of Today in the theme's colours. */
+function ThemePreview({ t }: { t: ThemeInfo }) {
+  const c = t.swatch;
+  return (
+    <svg className="theme-preview" viewBox="0 0 160 96" aria-hidden="true">
+      <rect width="160" height="96" rx="8" fill={c.bg} />
+      <rect x="0" y="0" width="38" height="96" rx="8" fill={c.text} opacity="0.06" />
+      <rect x="8" y="12" width="22" height="4" rx="2" fill={c.text} opacity="0.45" />
+      <rect x="8" y="22" width="18" height="4" rx="2" fill={c.text} opacity="0.25" />
+      <rect x="8" y="32" width="20" height="4" rx="2" fill={c.text} opacity="0.25" />
+      <rect x="48" y="12" width="70" height="7" rx="3" fill={c.text} />
+      <rect x="48" y="24" width="52" height="4" rx="2" fill={c.text} opacity="0.35" />
+      <rect x="48" y="36" width="104" height="50" rx="6" fill={c.card} stroke={c.text} strokeOpacity="0.1" />
+      <rect x="56" y="46" width="30" height="4" rx="2" fill={c.text} opacity="0.6" />
+      <rect x="56" y="55" width="88" height="4" rx="2" fill={c.text} opacity="0.08" />
+      <rect x="56" y="55" width="46" height="4" rx="2" fill={c.living} />
+      <rect x="56" y="68" width="88" height="4" rx="2" fill={c.text} opacity="0.08" />
+      <rect x="56" y="68" width="30" height="4" rx="2" fill={c.fun} />
+      <rect x="122" y="10" width="30" height="12" rx="6" fill={c.accent} />
+      {t.coins && <circle cx="140" cy="48" r="6" fill="#d4a32f" stroke="#9c7417" strokeWidth="1.5" />}
+    </svg>
   );
 }
 
