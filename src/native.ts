@@ -136,3 +136,29 @@ export async function printReport(html: string, title: string): Promise<void> {
   frame.onload = () => { frame.contentWindow?.print(); setTimeout(() => frame.remove(), 60_000); };
   document.body.appendChild(frame);
 }
+
+// iPhone logging: purchase files the phone's Shortcut saved to a synced folder.
+export interface PhoneFile { name: string; text: string }
+export interface PhoneInbox { files: PhoneFile[]; waiting: number }
+
+/** iCloud Drive > Shortcuts > Hoard, and whether iCloud Drive's Shortcuts folder is on this Mac. */
+export async function phoneDefaultFolder(): Promise<{ path: string; icloud: boolean }> {
+  if (!isTauri) return { path: '~/Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents/Hoard', icloud: false };
+  return invoke('phone_default_folder');
+}
+export async function phoneInbox(dir: string): Promise<PhoneInbox> {
+  if (!isTauri) return { files: [], waiting: 0 };
+  return invoke<PhoneInbox>('phone_inbox', { dir });
+}
+/** Moves a read file into Processed, or into Couldn't read when ok is false. */
+export async function phoneDone(dir: string, name: string, ok: boolean): Promise<void> {
+  if (!isTauri) return;
+  await invoke('phone_done', { dir, name, ok });
+}
+/** Lets the person pick a folder. Returns its path, or null if they cancelled. */
+export async function pickFolder(title: string): Promise<string | null> {
+  if (!isTauri) return null;
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const dir = await open({ directory: true, multiple: false, title });
+  return !dir || Array.isArray(dir) ? null : dir;
+}

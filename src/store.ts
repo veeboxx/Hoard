@@ -7,7 +7,9 @@ import type { Account, Bill, BudgetData, Checkin, Goal, MonthClose, MonthPlan, R
 import { DEFAULT_SETTINGS } from './core/types';
 import { buildCheckin, buildSettle, buildTransfer, newId, nowIso } from './core/ops';
 import { importHash, isDuplicate } from './core/budget';
-import type { Cents } from './core/money';
+import { fmtExact, type Cents } from './core/money';
+import { alreadyImported, findManualMatch, phoneTransaction, type PhoneEntry } from './core/phone';
+import { guessCategory } from './csv';
 import { type Day, monthOf } from './core/dates';
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -188,6 +190,16 @@ class Store {
     this.emit();
     return { added, skipped };
   }
+  /** One purchase logged on the iPhone. Returns false when that file was already imported. */
+  async importPhoneEntry(key: string, entry: PhoneEntry): Promise<boolean> {
+    if (alreadyImported(this.data, key)) return false;
+    const t = phoneTransaction(this.data, entry, { key, id: newId('tx'), createdAt: nowIso(), category: entry.note ? guessCategory(entry.note, -entry.amountCents) : 'Uncategorized' });
+    if (!t) return false;
+    t.potAccountId = this.guessPot(t.accountId, t.category);
+    await this.put('transactions', t, this.data.transactions, 'id');
+    this.emit();
+    return true;
+  }
   /**
    * Plaid sync: add new, update changed, remove deleted.
    * A posted charge replaces its pending version in place, and a charge you already typed in by hand
@@ -195,16 +207,18 @@ class Store {
    */
   async applyPlaid(rows: (Omit<Transaction, 'id' | 'createdAt'> & { pendingPlaidId?: string | null })[], removedPlaidIds: string[]) {
     let n = 0;
-    const near = (a: Day, b: Day) => Math.abs(new Date(a + 'T12:00:00').getTime() - new Date(b + 'T12:00:00').getTime()) <= 3 * 864e5;
     for (const { pendingPlaidId, ...r } of rows) {
       const existing = this.data.transactions.find((x) => x.plaidTxnId && (x.plaidTxnId === r.plaidTxnId || (pendingPlaidId && x.plaidTxnId === pendingPlaidId)));
       if (existing) {
         await this.put('transactions', { ...existing, plaidTxnId: r.plaidTxnId, amountCents: r.amountCents, date: r.date, pending: r.pending, description: existing.source === 'plaid' ? r.description : existing.description }, this.data.transactions, 'id');
         continue;
       }
-      const manual = this.data.transactions.find((x) => !x.plaidTxnId && x.source !== 'plaid' && x.kind !== 'adjustment' && x.accountId === r.accountId && x.amountCents === r.amountCents && near(x.date, r.date));
-      if (manual) {
-        await this.put('transactions', { ...manual, plaidTxnId: r.plaidTxnId, pending: r.pending }, this.data.transactions, 'id');
+      const hit = findManualMatch(this.data.transactions, r);
+      if (hit) {
+        const { tx: manual, exact } = hit;
+        // A tip added after you logged it on the phone: the bank's amount wins, and the note says what you logged.
+        const tipped = exact ? {} : { amountCents: r.amountCents, note: [manual.note, `You logged ${fmtExact(-manual.amountCents)}; the bank charged ${fmtExact(-r.amountCents)}.`].filter(Boolean).join(' ') };
+        await this.put('transactions', { ...manual, ...tipped, plaidTxnId: r.plaidTxnId, pending: r.pending }, this.data.transactions, 'id');
         continue;
       }
       const t: Transaction = { ...r, id: newId('tx'), createdAt: nowIso(), toSort: r.kind === 'expense' && r.amountCents < 0, potAccountId: r.kind === 'expense' ? this.guessPot(r.accountId, r.category) : null };

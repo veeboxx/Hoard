@@ -21,6 +21,7 @@ import { GoblinCorner } from './ui/goblin';
 import { applyTheme } from './ui/themes';
 import { ReceiptSheet } from './views/ReceiptSheet';
 import { refreshReceipts, useReceiptNotes } from './receipts';
+import { checkPhone } from './phone';
 import { SettingsSheet, runObsidianExport } from './views/Settings';
 
 interface Layout { split: boolean; left: ViewId; right: ViewId; rightW: number }
@@ -66,6 +67,21 @@ export function App() {
     window.addEventListener('focus', refreshReceipts);
     return () => window.removeEventListener('focus', refreshReceipts);
   }, []);
+
+  // Purchases logged on the iPhone: on open, when the window comes back, and every minute.
+  const phoneOn = data.settings.features.phone && isTauri;
+  useEffect(() => {
+    if (!phoneOn) return;
+    const look = async () => {
+      const r = await checkPhone();
+      if (r.added) showToast(`${r.added} ${r.added === 1 ? 'purchase' : 'purchases'} from your iPhone to sort`);
+      else if (r.skipped) showToast(`Couldn't read ${r.skipped} iPhone ${r.skipped === 1 ? 'file' : 'files'}. ${r.skipped === 1 ? "It's" : "They're"} in the Couldn't read folder.`);
+    };
+    look();
+    const t = setInterval(look, 60_000);
+    window.addEventListener('focus', look);
+    return () => { clearInterval(t); window.removeEventListener('focus', look); };
+  }, [phoneOn, data.settings.phoneFolder, showToast]);
 
   const linked = data.accounts.some((a) => a.plaidAccountId);
   const syncing$ = useRef(false);

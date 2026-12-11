@@ -126,6 +126,8 @@ export interface Features {
   menuBar: boolean;
   eatingOut: boolean;
   celebrations: boolean;
+  /** Purchases logged on the iPhone with a Shortcut, read from a synced folder. */
+  phone: boolean;
 }
 
 /** The look. Add new theme ids here and in ui/themes.ts. */
@@ -158,9 +160,11 @@ export interface Settings {
   eatingOutCategory: string;
   /** The highest milestone (25, 50, 75 or 100) already celebrated for each savings goal. */
   celebrated: Record<string, number>;
+  /** The folder the iPhone Shortcut saves purchases to. Empty means the iCloud Drive default. */
+  phoneFolder: string;
 }
 
-export const DEFAULT_FEATURES: Features = { wishlist: true, menuBar: true, eatingOut: true, celebrations: true };
+export const DEFAULT_FEATURES: Features = { wishlist: true, menuBar: true, eatingOut: true, celebrations: true, phone: false };
 
 export const DEFAULT_SETTINGS: Settings = {
   staleDays: 7,
@@ -179,6 +183,7 @@ export const DEFAULT_SETTINGS: Settings = {
   eatingOutWeeklyCents: 6000,
   eatingOutCategory: 'Eating out',
   celebrated: {},
+  phoneFolder: '',
 };
 
 /** What happened when a month was closed out. One per month; undoing it removes its transfers. */

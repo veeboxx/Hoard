@@ -102,6 +102,24 @@ Settings > Siri shows the exact script. In the Shortcuts app:
 3. Add **Show Result**, or **Speak Text**.
 4. Name it something like "Can I afford it". Then "Hey Siri, can I afford it" works.
 
+## iPhone logging
+
+Turn on **iPhone logging** in Settings > Features. Each purchase you log on your phone becomes a small file in iCloud Drive › Shortcuts › Hoard (or a synced folder you choose). Hoard looks there when it opens, when you come back to it, and every minute, and puts each purchase in To sort. Read files move into a `Processed` folder beside it, and any it can't read go to `Couldn't read`.
+
+When the bank charge arrives through Plaid, Hoard links it to what you logged instead of counting it twice: same stash, same amount, within three days. For eating out, it also allows a tip of up to 30% when only one logged purchase could fit, and keeps the bank's amount.
+
+On your iPhone, make a Shortcut called **Log a purchase**:
+
+1. Open Shortcuts, tap **+**, and name it Log a purchase.
+2. Add **Ask for Input**, set to Number, with the prompt "How much?".
+3. Add **List** with Living, Fun and Savings, then **Choose from List** with the prompt "Which stash?".
+4. Add **Ask for Input**, set to Text, with the prompt "What was it?".
+5. Add **Dictionary** with four Text items: `amount` set to the first Provided Input, `stash` set to Chosen Item, `note` set to the second Provided Input, and `date` set to Current Date. Tap Current Date, choose ISO 8601 and turn on Include ISO 8601 Time.
+6. Add **Save File** with the Dictionary. Turn off Ask Where to Save, keep the folder as Shortcuts, and set the subpath to `Hoard/`.
+7. Optional: add **Show Notification** saying "Logged", and add the Shortcut to your Home Screen. "Hey Siri, log a purchase" works too.
+
+A text note in that folder works as well: `12.50 fun coffee`, or lines like `amount: 12.50`, `stash: fun`, `note: coffee`. The first time, your Mac may ask whether Hoard can use iCloud Drive.
+
 ## Where things live
 
 - Database: `~/Library/Application Support/local.hoard.app/hoard.db`

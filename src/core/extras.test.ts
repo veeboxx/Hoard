@@ -159,9 +159,9 @@ describe('savings celebrations', () => {
 });
 
 describe('feature settings', () => {
-  it('older saved settings get every feature switched on', () => {
+  it('older saved settings get the new features at their defaults', () => {
     const s = settingsFrom([{ key: 'settings', value: JSON.stringify({ theme: 'goblin', features: { menuBar: false } }) }]);
-    expect(s.features).toEqual({ wishlist: true, menuBar: false, eatingOut: true, celebrations: true });
+    expect(s.features).toEqual({ wishlist: true, menuBar: false, eatingOut: true, celebrations: true, phone: false });
     expect(s.wishWaitDays).toBe(2);
     expect(s.wishlist).toEqual([]);
   });

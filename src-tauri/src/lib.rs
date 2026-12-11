@@ -2,6 +2,7 @@
 //! Secrets never go to the web view or the database: the Keychain holds API keys and Plaid access tokens.
 
 mod ai;
+mod phone;
 mod plaid;
 mod secrets;
 
@@ -44,7 +45,7 @@ fn receipts_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
 }
 
 /// A plain file name: no folders, no hidden files, and only the given extensions.
-fn plain_name(name: &str, exts: &[&str]) -> bool {
+pub(crate) fn plain_name(name: &str, exts: &[&str]) -> bool {
     let lower = name.to_lowercase();
     !name.is_empty()
         && name.len() <= 200
@@ -322,6 +323,9 @@ pub fn run() {
             write_markdown_files,
             set_menu_bar_room,
             print_report,
+            phone::phone_default_folder,
+            phone::phone_inbox,
+            phone::phone_done,
             secrets::secret_set,
             secrets::secret_has,
             secrets::secret_delete,

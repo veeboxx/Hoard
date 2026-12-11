@@ -3,7 +3,8 @@ import { monthName, monthOf, today } from '../core/dates';
 import { fmtExact } from '../core/money';
 import { CATEGORIES, type BudgetData, type Settings as S } from '../core/types';
 import { toCsv } from '../csv';
-import { dbPath, deleteSecret, exportMarkdown, hasSecret, mcpServerPath, plaid, printReport, receiptsFolder, saveTextFile, setSecret, type PlaidAccount, type SecretName } from '../native';
+import { dbPath, deleteSecret, exportMarkdown, hasSecret, mcpServerPath, phoneDefaultFolder, pickFolder, plaid, printReport, receiptsFolder, saveTextFile, setSecret, type PlaidAccount, type SecretName } from '../native';
+import { checkPhone } from '../phone';
 import { buildMarkdownExport } from '../core/markdown';
 import { buildReport, REPORTS, type ReportKind } from '../core/pdf';
 import type { Actions } from '../ui/ctx';
@@ -81,7 +82,53 @@ function FeaturesPane() {
         </div>
       </Toggle>
       <Toggle on={f.celebrations} onChange={flip('celebrations')} label="Savings celebrations" hint="A short animation when a savings goal passes 25, 50, 75 and 100%. Calm animations keep it still." />
+      <Toggle on={f.phone} onChange={flip('phone')} label="iPhone logging" hint="Log a purchase on your phone with a Shortcut. It lands in To sort, and when the bank charge comes in, Hoard links it to what you logged instead of counting it twice.">
+        <PhoneSetup />
+      </Toggle>
     </>
+  );
+}
+
+function PhoneSetup() {
+  const [s, set] = useSettings();
+  const [def, setDef] = useState<{ path: string; icloud: boolean } | null>(null);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { phoneDefaultFolder().then(setDef).catch(() => {}); }, []);
+  const usingDefault = !s.phoneFolder;
+  const shown = s.phoneFolder || (def ? 'iCloud Drive › Shortcuts › Hoard' : '');
+  const choose = async () => { const dir = await pickFolder('Choose the folder your iPhone Shortcut saves to'); if (dir) set({ phoneFolder: dir }); };
+  const look = async () => {
+    setMsg('Looking…');
+    const r = await checkPhone();
+    if (r.error) { setMsg(r.error); return; }
+    const parts = [r.added ? `${r.added} new to sort` : 'Nothing new'];
+    if (r.skipped) parts.push(`${r.skipped} couldn't be read and went to the Couldn't read folder`);
+    if (r.waiting) parts.push(`${r.waiting} still downloading from iCloud`);
+    setMsg(parts.join(', ') + '.');
+  };
+  return (
+    <div className="stack" style={{ gap: 12 }}>
+      <Field label="Folder" hint={usingDefault && def && !def.icloud ? "iCloud Drive's Shortcuts folder isn't on this Mac yet. Turn on iCloud Drive in System Settings, or choose another synced folder." : 'Hoard looks here when it opens, when you come back to it, and every minute. Read files move into a Processed folder beside it.'}>
+        <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <span className="code" style={{ flex: 1, minWidth: 200, padding: '6px 10px' }} title={s.phoneFolder || def?.path}>{shown}</span>
+          <button className="btn" onClick={choose}>Change…</button>
+          {!usingDefault && <button className="btn ghost" onClick={() => set({ phoneFolder: '' })}>Use iCloud Drive</button>}
+          <button className="btn" onClick={look}>Check now</button>
+        </div>
+      </Field>
+      {msg && <div className="faint small" role="status">{msg}</div>}
+      <div>On your iPhone, make a Shortcut called <b>Log a purchase</b>:</div>
+      <ol style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
+        <li>Open Shortcuts, tap <b>+</b>, and name it Log a purchase.</li>
+        <li>Add <b>Ask for Input</b>, set to Number, with the prompt "How much?".</li>
+        <li>Add <b>List</b> with Living, Fun and Savings, then <b>Choose from List</b> with the prompt "Which stash?".</li>
+        <li>Add <b>Ask for Input</b>, set to Text, with the prompt "What was it?".</li>
+        <li>Add <b>Dictionary</b> with four Text items: <b>amount</b> set to the first Provided Input, <b>stash</b> set to Chosen Item, <b>note</b> set to the second Provided Input, and <b>date</b> set to Current Date. Tap Current Date, choose ISO 8601 and turn on Include ISO 8601 Time.</li>
+        <li>Add <b>Save File</b> with the Dictionary. Turn off Ask Where to Save, keep the folder as Shortcuts, and set the subpath to <b>Hoard/</b>.</li>
+        <li>Optional: add <b>Show Notification</b> saying "Logged". Then add the Shortcut to your Home Screen, or say "Hey Siri, log a purchase".</li>
+      </ol>
+      <div className="faint small">{usingDefault ? 'That saves to iCloud Drive › Shortcuts › Hoard, which is the folder above.' : 'If you chose your own folder, point Save File at that same folder instead.'} A text note works too, like "12.50 fun coffee" or lines such as "amount: 12.50". The first time, your Mac may ask whether Hoard can use iCloud Drive.</div>
+    </div>
   );
 }
 
