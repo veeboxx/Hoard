@@ -10,6 +10,7 @@ import { Bar, Icon, Money, MoneyInput, Seg } from '../ui/kit';
 import { useApp } from '../ui/ctx';
 import { Coin, goblinSays } from '../ui/goblin';
 import { EatingOutCard, WaitOnIt, WishlistCard } from './Extras';
+import { hasStage, Stage } from './Stage';
 
 export function Today() {
   const data = useData();
@@ -21,13 +22,16 @@ export function Today() {
   const moves = unsettledMoves(data);
   const targets = categoryTargets(data, day);
   const toClose = monthToClose(data, day);
+  const staged = hasStage(data.settings.theme);
   return (
-    <div className="view stack">
-      <div className="hero">
-        <div className="muted small">{longDay(day)}</div>
-        <h1 className={won ? 'won' : ''} key={s.headline}>{s.headline}</h1>
-        <p>{s.subline}</p>
-      </div>
+    <div className={`view stack ${staged ? 'staged' : ''}`}>
+      {staged ? <Stage s={s} toSort={toSort.length} /> : (
+        <div className="hero">
+          <div className="muted small">{longDay(day)}</div>
+          <h1 className={won ? 'won' : ''} key={s.headline}>{themeHeadline(data.settings.theme, s.headline, monthName(s.clock.month))}</h1>
+          <p>{s.subline}</p>
+        </div>
+      )}
       {s.staleness.stale && (
         <div className="card row" style={{ background: 'var(--warn-soft)', borderColor: 'transparent' }}>
           <span>{s.staleness.days === null ? 'Main checking has no balance yet.' : `Balances were last checked ${s.staleness.days} days ago.`} A check-in takes about 30 seconds.</span>
@@ -38,12 +42,14 @@ export function Today() {
       {toClose && <CloseCard month={toClose} />}
       <div className="cols">
         <div className="stack">
-          <div className="card">
-            <h3>Left to spend in {monthName(s.clock.month)}</h3>
-            <PotRow p={s.living} daysLeft={s.clock.daysLeft} />
-            <PotRow p={s.fun} daysLeft={s.clock.daysLeft} />
-          </div>
-          <Afford />
+          {!staged && (
+            <div className="card">
+              <h3>Left to spend in {monthName(s.clock.month)}</h3>
+              <PotRow p={s.living} daysLeft={s.clock.daysLeft} />
+              <PotRow p={s.fun} daysLeft={s.clock.daysLeft} />
+            </div>
+          )}
+          <div id="afford-card"><Afford /></div>
           <EatingOutCard />
           {targets.length > 0 && (
             <div className="card">
@@ -59,10 +65,11 @@ export function Today() {
           )}
         </div>
         <div className="stack">
-          {toSort.length > 0 && (
-            <div className="card lift" onClick={() => act.go('inbox')} style={{ cursor: 'default' }}>
-              <div className="row"><Icon name="inbox" className="faint" /><b>{toSort.length} new {toSort.length === 1 ? 'charge' : 'charges'} to sort</b><span className="spacer" /><Icon name="arrow" className="faint" /></div>
-              <div className="muted small" style={{ marginTop: 6 }}>Each has a guessed stash. One tap confirms or swaps it.</div>
+          {toSort.length > 0 && !staged && (
+            <div className="card sort-card">
+              <h3>{toSort.length} new {toSort.length === 1 ? 'charge' : 'charges'} to sort</h3>
+              <div className="muted">Each has a guessed stash. One tap confirms or swaps it.</div>
+              <button className="btn primary" onClick={() => act.go('inbox')}>Sort {toSort.length === 1 ? 'it' : 'them'}</button>
             </div>
           )}
           <WishlistCard />
@@ -123,6 +130,14 @@ export function Today() {
       </div>
     </div>
   );
+}
+
+/** The same verdict in each theme's own voice, the way its mockup words it. */
+function themeHeadline(theme: string, headline: string, month: string): string {
+  if (!headline.startsWith("You're on track")) return headline;
+  if (theme === 'brutal' || theme === 'synth') return `On track to win ${month}.`;
+  if (theme === 'night') return `A calm ${month} so far.`;
+  return headline;
 }
 
 function CloseCard({ month }: { month: string }) {

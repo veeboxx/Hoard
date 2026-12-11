@@ -83,7 +83,9 @@ Settings > Appearance has 13 themes. Quiet native and Goblin follow your Mac's l
 - **Cutout:** cardboard, tape and highlighter.
 - **Jelly:** soft pastel pills that squash when pressed.
 
-Every theme gives buttons, tabs and switches their own shape, depth and press. With Calm animations they stay still. The fonts are bundled with the app under the SIL Open Font License (Libre Franklin, Space Mono, Doto, Nunito, Figtree, Gelasio, Anton, Archivo, Lexend, Bricolage Grotesque), so nothing loads from the web.
+Observatory (both modes), Jelly, Signboard, Almanac, Broadsheet and Cutout also lay out the Today screen their own way, following the design mockups: a dial of the month, squishy cards, a sign board, a row of day chips, a front page, or hills of flowers that grow with your savings goal. Almanac, Broadsheet and Cutout move the menu to the top of the window.
+
+Every theme gives buttons, tabs and switches their own shape, depth and press. With Calm animations they stay still. The fonts are bundled with the app under the SIL Open Font License (Libre Franklin, Space Mono, Doto, Nunito, Figtree, Gelasio, Anton, Archivo, Lexend, Bricolage Grotesque, Noto Serif, Noto Serif Display), so nothing loads from the web.
 
 ## Ask your budget (chat)
 

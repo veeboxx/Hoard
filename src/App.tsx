@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { accountBalance, inbox } from './core/budget';
 import { fmt } from './core/money';
+import { monthName } from './core/dates';
 import type { Transaction } from './core/types';
 import { onMenu, setMenuBarRoom } from './native';
 import { menuBarRoom } from './core/extras';
@@ -165,6 +166,7 @@ export function App() {
     <div className="shell">
       <div className="titlebar drag" data-tauri-drag-region />
       <aside className="sidebar">
+        <div className="wordmark" aria-hidden><b>Hoard</b><span className="wm-sub">{monthName(day.slice(0, 7))} almanac</span></div>
         {VIEWS.map(([v, label], i) => (
           <div key={v} className={`nav ${layout.left === v ? 'on' : ''}`} onClick={() => setLayout({ left: v })} title={`⌘${i + 1}`}>
             <Icon name={v} />{label}{v === 'inbox' && toSort > 0 && <span className="badge" key={toSort}>{toSort}</span>}
