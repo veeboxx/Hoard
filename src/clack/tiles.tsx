@@ -5,7 +5,7 @@ import { type Cents, fmt } from '../core/money';
 import { type Day, addDays, monthOf, shortDay } from '../core/dates';
 import { newId } from '../core/ops';
 import {
-  FOUR_LABEL, FOUR_SLOTS, KIND_LABEL, affordLive, fourAccounts, balanceSeries, billsLeft, liveAccounts, stretchLeft, monthsText, savingsHealth, seriesTotal, todaysRoom, wishLooks,
+  FOUR_LABEL, FOUR_SLOTS, KIND_LABEL, affordLive, nick, fourAccounts, balanceSeries, billsLeft, liveAccounts, stretchLeft, monthsText, savingsHealth, seriesTotal, todaysRoom, wishLooks,
   type BalancePoint, type LiveAccount,
 } from '../core/live';
 import type { BudgetData, TileDisplay, TileFont, TileStyle } from '../core/types';
@@ -341,7 +341,7 @@ function Savings({ data, size, display }: { data: BudgetData; size: TileSize; di
 
 // ---------- Can I afford it ----------
 
-function Afford({ data, size }: { data: BudgetData; size: TileSize }) {
+export function Afford({ data, size }: { data: BudgetData; size: TileSize }) {
   const { day, toast } = useClack();
   // Every account you can see a balance for, spending ones first, so you can check against any of them.
   const rank: Record<string, number> = { spending: 0, savings: 1, bills: 2, show: 3 };
@@ -356,7 +356,7 @@ function Afford({ data, size }: { data: BudgetData; size: TileSize }) {
     if (!cents) return;
     const w = { id: newId('wish'), name: name.trim() || `Something for ${fmt(cents)}`, priceCents: cents, accountId, addedOn: day, checkOn: addDays(day, wait) };
     await store.saveSettings({ ...store.data.settings, wishes: [...(store.data.settings.wishes ?? []), w] });
-    toast(`Parked. I'll bring it back on ${shortDay(w.checkOn)}.`);
+    toast(`Cooling down. It unlocks on ${shortDay(w.checkOn)}.`);
     setCents(null); setName('');
   };
   return (
@@ -369,7 +369,7 @@ function Afford({ data, size }: { data: BudgetData; size: TileSize }) {
         <div className="chips afford-pick" role="radiogroup" aria-label="Pay from">
           {choices.map((l) => (
             <button key={l.account.id} type="button" role="radio" aria-checked={l.account.id === accountId} className={l.account.id === accountId ? 'on' : ''} onClick={() => setPick(l.account.id)}>
-              <Dot color={l.meta.color} />{l.account.name}<span className="chip-num"><Money cents={l.cents!} /></span>
+              <Dot color={l.meta.color} />{nick(data, l.account)}<span className="chip-num"><Money cents={l.cents!} /></span>
             </button>
           ))}
         </div>
@@ -381,8 +381,8 @@ function Afford({ data, size }: { data: BudgetData; size: TileSize }) {
           {size !== 's' && res.tradeoffs.length > 0 && <ul>{res.tradeoffs.map((t) => <li key={t}>{t}</li>)}</ul>}
         </div>
       )}
-      {res && data.settings.features.wishlist && size !== 's' && (
-        <div className="row"><button className="btn sm" onClick={park}>Wait {wait} days on it</button><span className="faint small">It goes on your wishlist.</span></div>
+      {res && (data.settings.hud?.cooldown ?? data.settings.features.wishlist) && size !== 's' && (
+        <div className="row cooldown-row"><button className="btn sm" onClick={park}>Cool down {wait} {wait === 1 ? 'day' : 'days'}</button><span className="faint small">{res.ok ? 'Still want it after that? It unlocks then.' : 'It waits, and unlocks once you can.'}</span></div>
       )}
       {!res && size !== 's' && <div className="faint small">Type a price, then tap the account it would come from.</div>}
     </div>
@@ -391,11 +391,11 @@ function Afford({ data, size }: { data: BudgetData; size: TileSize }) {
 
 // ---------- Wishlist ----------
 
-function Wishes({ data, size }: { data: BudgetData; size: TileSize }) {
+export function Wishes({ data, size }: { data: BudgetData; size: TileSize }) {
   const { day, toast, celebrate } = useClack();
   const looks = wishLooks(data, day);
   const drop = async (id: string) => store.saveSettings({ ...store.data.settings, wishes: store.data.settings.wishes.filter((w) => w.id !== id) });
-  if (!looks.length) return <Empty>Nothing waiting. In Can I afford it, choose Wait on it to park something here.</Empty>;
+  if (!looks.length) return <Empty>Nothing cooling down. In Can I afford it, choose Cool down to park something here.</Empty>;
   return (
     <div className="list wishes">
       {looks.map(({ wish, due, afford }) => (
@@ -403,13 +403,13 @@ function Wishes({ data, size }: { data: BudgetData; size: TileSize }) {
           <div className="row"><span className="nm">{wish.name}</span><span className="spacer" /><span className="num">{fmt(wish.priceCents)}</span></div>
           {due ? (
             <div className="row wrap">
-              <span className={`pill ${afford.ok ? 'good' : 'warn'}`}>{afford.ok ? 'You can afford it' : 'Still short'}</span>
+              <span className={`pill ${afford.ok ? 'good' : 'warn'}`}>{afford.ok ? 'Unlocked' : 'Still short'}</span>
               <span className="spacer" />
               <button className="btn sm" onClick={async () => { await drop(wish.id); if (data.settings.features.celebrations) celebrate('Enjoy it', `${wish.name} waited its turn.`); }}>Bought</button>
               <button className="btn sm ghost" onClick={async () => { await drop(wish.id); toast(`Skipped ${wish.name}. That's ${fmt(wish.priceCents)} still yours.`); }}>Skip</button>
             </div>
           ) : (
-            size !== 's' && <div className="faint small">Back on {shortDay(wish.checkOn)}</div>
+            size !== 's' && <div className="faint small">Unlocks {shortDay(wish.checkOn)}</div>
           )}
         </div>
       ))}

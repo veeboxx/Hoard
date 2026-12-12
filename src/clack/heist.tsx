@@ -1,0 +1,440 @@
+// The StashMe screen: a fixed heads-up layout over a sunset, with frosted glass panels.
+// Big numbers top right for the four accounts, the stash tiers up front, today's limit and Can I afford it beside them.
+
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { type Cents, fmt, fmtExact } from '../core/money';
+import { type Day, shortDay } from '../core/dates';
+import {
+  FOUR_SLOTS, billsLeft, fourAccounts, liveAccount, liveAccounts, monthsText, nick, savingsHealth, tierLook, todaysRoom,
+  type LiveAccount,
+} from '../core/live';
+import type { Account, AcctIcon, Backdrop, BudgetData, FourSlot, HudToggles } from '../core/types';
+import { heatLevel, heatLine, missionLook, type MissionLook } from '../core/game';
+import { DEFAULT_SETTINGS } from '../core/types';
+import { useClack } from './ctx';
+import { Afford, Wishes, ago } from './tiles';
+
+// ---------- Icons, all drawn for Clack ----------
+
+const GLYPHS: Record<AcctIcon, ReactNode> = {
+  vault: <><rect x="3" y="4" width="18" height="15" rx="2.6" /><circle cx="12" cy="11.5" r="4" /><path d="M12 7.5v1.5M12 14v1.5M8 11.5h1.5M14.5 11.5H16" /><path d="M6.5 19v1.5M17.5 19v1.5" /></>,
+  cash: <><rect x="2.5" y="7.5" width="16" height="10" rx="1.8" /><path d="M5.5 4.5h16v10" /><circle cx="10.5" cy="12.5" r="2.4" /><path d="M5.5 10.5v.01M15.5 14.5v.01" /></>,
+  house: <><path d="M3.5 11.2 12 4l8.5 7.2" /><path d="M5.8 9.6V20h12.4V9.6" /><path d="M10 20v-5.4h4V20" /></>,
+  wallet: <><path d="M18.5 7.5V6a1.5 1.5 0 0 0-1.5-1.5H5.5A2.5 2.5 0 0 0 3 7v11a2 2 0 0 0 2 2h14.5a1.5 1.5 0 0 0 1.5-1.5v-9A1.5 1.5 0 0 0 19.5 8H5.5" /><path d="M21 12h-4a2 2 0 0 0 0 4h4" /></>,
+  cocktail: <><path d="M4 4.5h16l-8 9z" /><path d="M12 13.5V20M8 20h8" /><path d="M14.5 4.5 17 2" /><circle cx="10" cy="7.5" r=".6" /></>,
+  coins: <><ellipse cx="12" cy="6" rx="7" ry="2.5" /><path d="M5 6v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6" /><path d="M5 10v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-4" /><path d="M5 14v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-4" /></>,
+  gem: <><path d="M6.5 4h11l3.5 5-9 11.5L3 9z" /><path d="M3 9h18M9.5 4 8 9l4 11.5L16 9l-1.5-5" /></>,
+  plane: <><path d="M21 3.5 3 10.5l6.8 2.7L12.5 20l3-5.6" /><path d="M21 3.5 9.8 13.2" /></>,
+  bag: <><path d="M9 3.5h6l-1.6 3h-2.8z" /><path d="M10.6 6.5C6.6 8 4 12 4 15.5 4 19 7 20.5 12 20.5s8-1.5 8-5c0-3.5-2.6-7.5-6.6-9" /><path d="M14 11.3c-.4-.7-1.1-1.1-2-1.1-1.1 0-2 .6-2 1.4 0 2 4 1 4 3 0 .8-.9 1.4-2 1.4-.9 0-1.7-.4-2.1-1.1M12 9.3v.9M12 16v.9" /></>,
+  card: <><rect x="2.5" y="5.5" width="19" height="13" rx="2.2" /><path d="M2.5 9.5h19M6 15h4" /></>,
+  stash: <><circle cx="12" cy="13" r="8" /><path d="M9.5 2.8h5" /><path d="M14.6 10.6c-.5-.9-1.5-1.5-2.7-1.5-1.5 0-2.6.8-2.6 1.9 0 2.7 5.6 1.4 5.6 4.2 0 1.1-1.2 2-2.8 2-1.3 0-2.4-.6-2.9-1.6M12 7.6v1.5M12 17.2v1.5" /></>,
+};
+export const ICON_LABEL: Record<AcctIcon, string> = {
+  vault: 'Vault', cash: 'Cash', house: 'House', wallet: 'Wallet', cocktail: 'Cocktail', coins: 'Coins', gem: 'Gem', plane: 'Plane', bag: 'Money bag', card: 'Card', stash: 'Stash coin',
+};
+export const ICONS = Object.keys(GLYPHS) as AcctIcon[];
+
+export function Glyph({ name, className }: { name: AcctIcon; className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {GLYPHS[name] ?? GLYPHS.coins}
+    </svg>
+  );
+}
+
+const SLOT_ICON: Record<FourSlot, AcctIcon> = { main: 'cash', living: 'house', fun: 'cocktail', savings: 'vault' };
+export const SLOT_COLOR: Record<FourSlot, string> = { main: '#ffb347', living: '#45d9e6', fun: '#4be08a', savings: '#c98bff' };
+export const SLOT_PLACEHOLDER: Record<FourSlot, string> = { main: 'Bankroll', living: 'Safehouse', fun: 'Walking Money', savings: 'The Stash' };
+
+export function iconFor(data: BudgetData, a: Account, slot?: FourSlot | null): AcctIcon {
+  return data.settings.acctIcons?.[a.id] ?? (slot ? SLOT_ICON[slot] : 'coins');
+}
+
+// ---------- The number font ----------
+
+const FONT_KEY = 'clack-number-font';
+const FONT_NAME_KEY = 'clack-number-font-name';
+
+/** Your own font for the big numbers (like Pricedown), kept on this Mac only. Clack ships with Anton until you pick one. */
+export async function loadNumberFont(): Promise<string | null> {
+  const url = localStorage.getItem(FONT_KEY);
+  if (!url) return null;
+  try {
+    const face = new FontFace('ClackNumbers', `url(${url})`);
+    await face.load();
+    document.fonts.add(face);
+    return localStorage.getItem(FONT_NAME_KEY) ?? 'Your font';
+  } catch { return null; }
+}
+export function saveNumberFont(name: string, dataUrl: string) { localStorage.setItem(FONT_KEY, dataUrl); localStorage.setItem(FONT_NAME_KEY, name); }
+export function clearNumberFont() {
+  localStorage.removeItem(FONT_KEY); localStorage.removeItem(FONT_NAME_KEY);
+  document.fonts.forEach((f) => { if (f.family.replace(/"/g, '') === 'ClackNumbers') document.fonts.delete(f); });
+}
+export const numberFontName = () => localStorage.getItem(FONT_NAME_KEY);
+
+// ---------- Backdrops ----------
+
+export const BACKDROPS: { id: Backdrop; label: string; swatch: string }[] = [
+  { id: 'dusk', label: 'Dusk', swatch: 'linear-gradient(180deg,#463a78,#7a6cbc 45%,#f29fcb 72%,#ffb3a3)' },
+  { id: 'beach', label: 'Beach', swatch: 'linear-gradient(180deg,#ffc6dc,#ffbe8a 62%,#62c9c8 63%,#ffd8b2 88%)' },
+  { id: 'coral', label: 'Coral', swatch: 'linear-gradient(180deg,#ffd9c9,#ff9f8a 55%,#ff7f6b)' },
+  { id: 'lagoon', label: 'Lagoon', swatch: 'linear-gradient(180deg,#9fe6e0,#c8f2dc 55%,#fff1c9)' },
+  { id: 'lilac', label: 'Lilac', swatch: 'linear-gradient(180deg,#e2d8ff,#f6dcf0 60%,#ffe7e0)' },
+];
+
+const Soft = () => (
+  <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="18" /></filter>
+);
+
+export function BackdropArt({ kind }: { kind: Backdrop }) {
+  return (
+    <div className={`backdrop bd-${kind}`} aria-hidden>
+      <svg viewBox="0 0 1280 800" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <Soft />
+          <linearGradient id="bd-dusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#40356f" /><stop offset=".3" stopColor="#5b57a3" /><stop offset=".55" stopColor="#a47ec8" /><stop offset=".72" stopColor="#f39ecb" /><stop offset=".86" stopColor="#ffaeb0" /><stop offset="1" stopColor="#ffb79f" /></linearGradient>
+          <linearGradient id="bd-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffc6dc" /><stop offset=".45" stopColor="#ffd3c2" /><stop offset=".8" stopColor="#ffbe8a" /><stop offset="1" stopColor="#ffab73" /></linearGradient>
+          <linearGradient id="bd-sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#8fe0d6" /><stop offset="1" stopColor="#4cbfc2" /></linearGradient>
+          <linearGradient id="bd-sand" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffe2c4" /><stop offset="1" stopColor="#ffd0a8" /></linearGradient>
+          <linearGradient id="bd-sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff6c9" /><stop offset="1" stopColor="#ffcf8a" /></linearGradient>
+          <linearGradient id="bd-coral" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffe1d2" /><stop offset=".5" stopColor="#ffb39a" /><stop offset="1" stopColor="#ff8a72" /></linearGradient>
+          <linearGradient id="bd-lagoon" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#8fe1dd" /><stop offset=".55" stopColor="#c9f1dd" /><stop offset="1" stopColor="#fff0c6" /></linearGradient>
+          <linearGradient id="bd-lilac" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ddd2ff" /><stop offset=".6" stopColor="#f5dbef" /><stop offset="1" stopColor="#ffe6dd" /></linearGradient>
+          <clipPath id="bd-sunclip"><circle cx="600" cy="520" r="170" /></clipPath>
+        </defs>
+        {kind === 'dusk' && <>
+          <rect width="1280" height="800" fill="url(#bd-dusk)" />
+          <ellipse cx="640" cy="760" rx="520" ry="200" fill="#ffd2b0" opacity=".55" filter="url(#soft)" />
+          <g filter="url(#soft)" opacity=".75">
+            <ellipse cx="300" cy="230" rx="260" ry="16" fill="#e98bc2" transform="rotate(-4 300 230)" />
+            <ellipse cx="980" cy="300" rx="300" ry="14" fill="#d98ad2" transform="rotate(3 980 300)" />
+            <ellipse cx="560" cy="120" rx="240" ry="10" fill="#8e6fc6" transform="rotate(-6 560 120)" />
+            <ellipse cx="200" cy="560" rx="320" ry="18" fill="#ff9ccb" transform="rotate(2 200 560)" />
+            <ellipse cx="1080" cy="590" rx="260" ry="14" fill="#ffa6c4" />
+          </g>
+          <g opacity=".3" fill="#fff" filter="url(#soft)"><ellipse cx="420" cy="380" rx="220" ry="9" /><ellipse cx="900" cy="440" rx="180" ry="8" /></g>
+        </>}
+        {kind === 'beach' && <>
+          <rect width="1280" height="800" fill="url(#bd-sky)" />
+          <g fill="#fff" opacity=".45"><ellipse cx="240" cy="190" rx="150" ry="22" /><ellipse cx="310" cy="172" rx="80" ry="18" /><ellipse cx="900" cy="250" rx="180" ry="20" /></g>
+          <g clipPath="url(#bd-sunclip)"><rect x="420" y="340" width="360" height="360" fill="url(#bd-sun)" /><g fill="#ffbe8a"><rect x="420" y="550" width="360" height="9" /><rect x="420" y="572" width="360" height="11" /><rect x="420" y="596" width="360" height="13" /></g></g>
+          <g fill="#d7a9df" opacity=".75"><rect x="0" y="520" width="1280" height="40" /><rect x="40" y="470" width="38" height="90" /><rect x="84" y="440" width="26" height="120" /><rect x="800" y="430" width="34" height="130" /><rect x="840" y="400" width="22" height="160" /><rect x="868" y="458" width="48" height="102" /><rect x="924" y="420" width="30" height="140" /><rect x="960" y="470" width="56" height="90" /><rect x="1060" y="490" width="70" height="70" /><rect x="1180" y="430" width="40" height="130" /></g>
+          <rect y="556" width="1280" height="140" fill="url(#bd-sea)" />
+          <g stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity=".6"><line x1="510" y1="582" x2="690" y2="582" /><line x1="540" y1="606" x2="660" y2="606" /><line x1="120" y1="600" x2="200" y2="600" /><line x1="980" y1="616" x2="1080" y2="616" /></g>
+          <path d="M0 690 Q 400 660 780 690 T 1280 680 V800 H0Z" fill="url(#bd-sand)" />
+          <g fill="#9b4f86"><path d="M168 800 C 176 700, 190 600, 222 512 L 232 516 C 204 600, 192 700, 186 800Z" /><path d="M226 512 C 180 486, 130 492, 92 520 C 140 500, 180 504, 222 522Z" /><path d="M226 512 C 250 470, 300 456, 346 470 C 300 470, 262 486, 232 520Z" /><path d="M226 512 C 196 470, 196 430, 214 400 C 210 438, 218 474, 234 512Z" /><path d="M226 512 C 270 500, 316 514, 338 552 C 304 526, 266 520, 228 522Z" /><path d="M1112 800 C 1104 712, 1090 640, 1060 568 L 1050 572 C 1076 644, 1088 714, 1094 800Z" /><path d="M1056 568 C 1096 540, 1146 540, 1184 566 C 1140 552, 1098 556, 1060 578Z" /><path d="M1056 568 C 1030 530, 984 518, 944 532 C 986 530, 1024 546, 1052 578Z" /><path d="M1056 568 C 1080 532, 1078 496, 1060 470 C 1066 504, 1060 536, 1048 568Z" /></g>
+        </>}
+        {kind === 'coral' && <>
+          <rect width="1280" height="800" fill="url(#bd-coral)" />
+          <circle cx="880" cy="560" r="210" fill="#fff1c4" opacity=".9" />
+          <circle cx="880" cy="560" r="300" fill="#ffe0a8" opacity=".45" filter="url(#soft)" />
+          <path d="M0 640 C 220 590 380 610 560 640 S 980 600 1280 630 V800 H0Z" fill="#f2736b" opacity=".55" />
+          <path d="M0 700 C 260 660 520 690 760 710 S 1100 680 1280 700 V800 H0Z" fill="#e05f6a" opacity=".55" />
+          <g filter="url(#soft)" opacity=".6" fill="#fff"><ellipse cx="260" cy="210" rx="220" ry="18" /><ellipse cx="620" cy="330" rx="200" ry="12" /></g>
+        </>}
+        {kind === 'lagoon' && <>
+          <rect width="1280" height="800" fill="url(#bd-lagoon)" />
+          <circle cx="360" cy="600" r="160" fill="#fff6d2" opacity=".95" />
+          <g filter="url(#soft)" opacity=".7"><ellipse cx="900" cy="200" rx="280" ry="20" fill="#fff" /><ellipse cx="360" cy="600" rx="300" ry="120" fill="#fff0b8" /><ellipse cx="1100" cy="620" rx="260" ry="90" fill="#7ad6cf" /></g>
+          <path d="M0 680 C 300 650 600 690 900 670 S 1180 650 1280 660 V800 H0Z" fill="#5cc7bf" opacity=".5" />
+        </>}
+        {kind === 'lilac' && <>
+          <rect width="1280" height="800" fill="url(#bd-lilac)" />
+          <g filter="url(#soft)" opacity=".8"><circle cx="240" cy="220" r="150" fill="#c7b4ff" /><circle cx="1060" cy="180" r="120" fill="#ffc4e4" /><circle cx="900" cy="620" r="200" fill="#ffd6c4" /><circle cx="360" cy="660" r="160" fill="#e3c8ff" /></g>
+        </>}
+      </svg>
+    </div>
+  );
+}
+
+// ---------- Pieces ----------
+
+const R = 34, C = 2 * Math.PI * R;
+
+function Badge({ icon, share, color, size = 'l' }: { icon: AcctIcon; share: number; color: string; size?: 'l' | 's' }) {
+  const s = Math.max(0, Math.min(1, share));
+  return (
+    <div className={`hbadge ${size}`} style={{ ['--ring' as string]: color }}>
+      <svg viewBox="0 0 80 80" aria-hidden>
+        <circle cx="40" cy="40" r={R} className="track" />
+        <circle cx="40" cy="40" r={R} className="fill" strokeDasharray={`${Math.max(0.001, s * C)} ${C}`} transform="rotate(-90 40 40)" />
+      </svg>
+      <Glyph name={icon} className="hglyph" />
+    </div>
+  );
+}
+
+interface ReadoutInfo { share: number; sub: string }
+
+function readout(data: BudgetData, day: Day, l: LiveAccount): ReadoutInfo {
+  const c = l.cents;
+  if (c === null) return { share: 0, sub: 'not linked yet' };
+  if (l.meta.kind === 'spending') {
+    const start = l.refill?.startCents ?? null;
+    if (start && start > 0) return { share: c / start, sub: `of ${fmt(start)}${l.refill?.last ? ` since ${shortDay(l.refill.last)}` : ''}` };
+    return { share: 1, sub: `until about ${shortDay(l.refill?.next ?? day)}` };
+  }
+  if (l.meta.kind === 'bills') {
+    const b = billsLeft(data, day);
+    if (b && b.dueCents > 0) {
+      const spare = c - b.dueCents;
+      return { share: c > 0 ? Math.max(0, spare) / c : 0, sub: spare >= 0 ? `${fmt(spare)} after bills` : `${fmt(-spare)} short for bills` };
+    }
+    return { share: 1, sub: 'bills all paid' };
+  }
+  if (l.meta.kind === 'savings') {
+    const t = tierLook(data, day);
+    const s = savingsHealth(data, day);
+    const counted = t?.accounts.some((a) => a.id === l.account.id);
+    const parts: string[] = [];
+    if (counted && t?.next) parts.push(`${fmt(t.next.cents - t.cents)} to ${t.next.name}`);
+    else if (s?.months != null) parts.push(`covers about ${monthsText(s.months)}`);
+    return { share: counted && t ? t.share : 1, sub: parts.join(' · ') };
+  }
+  return { share: 1, sub: '' };
+}
+
+function Readout({ data, day, l, slot, small }: { data: BudgetData; day: Day; l: LiveAccount; slot: FourSlot | null; small?: boolean }) {
+  const info = readout(data, day, l);
+  const color = slot ? SLOT_COLOR[slot] : l.meta.color;
+  const neg = (l.cents ?? 0) < 0;
+  return (
+    <div className={`hrow ${small ? 'small' : ''}`}>
+      <div className="htxt">
+        <div className={`hnum ${neg ? 'neg' : ''}`} key={l.cents ?? 'x'}>{l.cents === null ? '—' : fmt(l.cents)}</div>
+        <div className="hlbl"><b>{nick(data, l.account)}</b>{info.sub && <em> · {info.sub}</em>}</div>
+      </div>
+      <Badge icon={iconFor(data, l.account, slot)} share={info.share} color={color} size={small ? 's' : 'l'} />
+    </div>
+  );
+}
+
+function TiersHero({ data, day }: { data: BudgetData; day: Day }) {
+  const { settings } = useClack();
+  const t = tierLook(data, day);
+  if (!t) {
+    return (
+      <section className="glass tiers-hero empty">
+        <div className="kick">Stash tiers</div>
+        <p>Mark an account as Savings, or pick the accounts to measure, and your tiers show up here.</p>
+        <button className="btn sm" onClick={() => settings('tiers')}>Set up tiers</button>
+      </section>
+    );
+  }
+  const now = t.reached >= 0 ? t.list[t.reached] : null;
+  const names = t.accounts.map((a) => nick(data, a));
+  const src = names.length <= 2 ? names.join(' + ') : `${names.length} accounts`;
+  const lastIdx = t.list.length - 1;
+  // Where the fill on the ladder ends: whole steps reached, plus the share of the way to the next.
+  const fill = lastIdx > 0 ? Math.min(1, (Math.max(0, t.reached) + (t.reached >= 0 ? t.share : 0)) / lastIdx) : 1;
+  return (
+    <section className="glass tiers-hero">
+      <div className="th-top">
+        <span className="kick">Stash tiers</span>
+        <span className="th-src">counting {src}</span>
+        <span className="spacer" />
+        <button className="link" onClick={() => settings('tiers')}>Change</button>
+      </div>
+      <div className="th-main">
+        <div className="th-now">
+          <div className="th-cap">{now ? 'You made it to' : 'Next up'}</div>
+          <div className="th-name" key={now?.name ?? 'none'}>{now ? now.name : t.list[0].name}</div>
+        </div>
+        <div className="th-total"><div className="th-cap">Saved</div><div className="th-sum">{fmt(t.cents)}</div></div>
+      </div>
+      {t.next ? (
+        <div className="th-progress">
+          <div className="th-bar"><i style={{ width: `${Math.round(t.share * 100)}%` }} /></div>
+          <div className="th-to"><b>{fmt(t.next.cents - t.cents)}</b> to {t.next.name}, {Math.round(t.share * 100)}% of the way</div>
+        </div>
+      ) : <div className="th-to top">Top of the ladder. Every tier is yours.</div>}
+      <ol className="ladder" style={{ ['--fill' as string]: fill, ['--n' as string]: t.list.length }}>
+        {t.list.map((x, k) => (
+          <li key={`${x.name}-${k}`} className={k <= t.reached ? 'got' : k === t.reached + 1 ? 'next' : 'lock'}>
+            <span className="rung">{k <= t.reached ? '✓' : k + 1}</span>
+            <span className="rn">{x.name}</span>
+            <span className="ra">{fmt(x.cents)}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Objective({ data, day }: { data: BudgetData; day: Day }) {
+  const r = todaysRoom(data, day);
+  const b = billsLeft(data, day);
+  const s = savingsHealth(data, day);
+  return (
+    <section className="glass objective">
+      <div className="kick">Today</div>
+      {r && r.counted.length ? (
+        <>
+          <div className="obj-big">Keep today under <b>{fmtExact(r.perDayCents)}</b></div>
+          <p>{r.counted.map((l) => nick(data, l.account)).join(' and ')}, spread over {r.days} {r.days === 1 ? 'day' : 'days'} until money comes in around {shortDay(r.next)}.</p>
+        </>
+      ) : <p>Mark an account as Spending and today's limit shows up here.</p>}
+      <div className="obj-lines">
+        {b && b.balanceCents !== null && (
+          <div className="obj-line"><i style={{ background: SLOT_COLOR.main }} />
+            {b.due.length === 0 ? <span>Every bill this month is paid.</span> : <span><b>{fmt(b.dueCents)}</b> in bills still due, {b.cushionCents! >= 0 ? `${fmt(b.cushionCents!)} to spare` : `${fmt(-b.cushionCents!)} short`}.</span>}
+          </div>
+        )}
+        {s && s.months !== null && <div className="obj-line"><i style={{ background: SLOT_COLOR.savings }} /><span>Savings cover about <b>{monthsText(s.months)}</b> of costs.</span></div>}
+      </div>
+    </section>
+  );
+}
+
+// ---------- Heat stars ----------
+
+const STAR = 'M12 2.4l2.85 6.05 6.65.75-4.95 4.5 1.4 6.55L12 16.95 6.05 20.25l1.4-6.55L2.5 9.2l6.65-.75z';
+
+export function Stars({ n, title }: { n: number; title?: string }) {
+  return (
+    <div className={`stars s${n}`} title={title} aria-label={`Heat ${n} of 5`}>
+      {[0, 1, 2, 3, 4].map((k) => (
+        <svg key={k} viewBox="0 0 24 24" className={k < n ? 'lit' : ''} aria-hidden><path d={STAR} /></svg>
+      ))}
+    </div>
+  );
+}
+
+// ---------- Missions ----------
+
+const STATE_LABEL: Record<MissionLook['state'], string> = { on: 'On', busted: 'Busted', done: 'Done', passed: 'Passed', missed: 'Missed' };
+
+function Missions({ data, day }: { data: BudgetData; day: Day }) {
+  const { settings } = useClack();
+  const looks = (data.settings.missions ?? []).filter((m) => m.on).map((m) => missionLook(data, m, day));
+  if (!looks.length) return <div className="faint small">No missions on. <button className="link" onClick={() => settings('game')}>Pick one</button></div>;
+  return (
+    <div className="missions">
+      {looks.map((l) => (
+        <div className={`mission ${l.state}`} key={l.mission.id}>
+          <div className="row"><span className="mt">{l.title}</span><span className="spacer" /><span className={`mpill ${l.state}`}>{STATE_LABEL[l.state]}</span></div>
+          <div className="mbar"><i style={{ width: `${Math.round(l.share * 100)}%` }} /></div>
+          <div className="ml">{l.line}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ---------- The screen ----------
+
+export const hudOf = (data: BudgetData): HudToggles => ({ ...DEFAULT_SETTINGS.hud, ...(data.settings.hud ?? {}) });
+
+/** Below this window size the extras fold into one strip so the balances stay big. */
+export const COMPACT = { w: 980, h: 640 };
+
+function useWindowSize() {
+  const [size, setSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  useEffect(() => {
+    const on = () => setSize({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return size;
+}
+
+function Readouts({ data, day, heatOn, cols = 1 }: { data: BudgetData; day: Day; heatOn: boolean; cols?: number }) {
+  const { lastSync } = useClack();
+  const four = fourAccounts(data);
+  const order: FourSlot[] = ['savings', 'main', 'living', 'fun'];
+  const fourIds = new Set(FOUR_SLOTS.map((k) => four[k]?.id).filter(Boolean) as string[]);
+  const others = liveAccounts(data, day).filter((l) => !fourIds.has(l.account.id));
+  const main = order.filter((k) => four[k]);
+  const heat = heatOn ? heatLevel(data, day) : null;
+  // Each big row takes one share of the height, each small one about two thirds, the stars half.
+  const rows = Math.ceil(main.length / cols) + Math.ceil(others.length / cols) * 0.62 + (heat ? 0.5 : 0) + (lastSync ? 0.25 : 0);
+  return (
+    <div className={`heist-right ${cols > 1 ? 'cols' : ''}`} style={{ ['--rows' as string]: Math.max(rows, cols > 1 ? 2 : 3) }}>
+      {heat && <div className="hheat"><Stars n={heat.stars} title={heatLine(heat)} /><div className="hheat-line">{heatLine(heat)}</div></div>}
+      {main.map((slot) => <Readout key={slot} data={data} day={day} l={liveAccount(data, four[slot]!, day)} slot={slot} />)}
+      {others.map((l) => <Readout key={l.account.id} data={data} day={day} l={l} slot={null} small />)}
+      {lastSync && <div className="hsync">Updated {ago(lastSync)}</div>}
+    </div>
+  );
+}
+
+function Strip({ data, day, hud }: { data: BudgetData; day: Day; hud: HudToggles }) {
+  const [open, setOpen] = useState<'afford' | 'missions' | 'tiers' | null>(null);
+  const r = todaysRoom(data, day);
+  const t = hud.tiers ? tierLook(data, day) : null;
+  const heat = hud.heat ? heatLevel(data, day) : null;
+  const looks = hud.missions ? (data.settings.missions ?? []).filter((m) => m.on).map((m) => missionLook(data, m, day)) : [];
+  const live = looks.filter((l) => l.state === 'on' || l.state === 'done' || l.state === 'passed').length;
+  const toggle = (k: typeof open) => setOpen(open === k ? null : k);
+  return (
+    <div className="heist-strip-wrap">
+      <div className="glass heist-strip">
+        {r && r.counted.length > 0 && <div className="schip"><span className="sk">Today</span><b>{fmtExact(r.perDayCents)}</b></div>}
+        {t && <button className={`schip ${open === 'tiers' ? 'on' : ''}`} onClick={() => toggle('tiers')}><span className="sk">Tier</span><b>{t.reached >= 0 ? t.list[t.reached].name : 'None yet'}</b>{t.next && <span className="sbar"><i style={{ width: `${Math.round(t.share * 100)}%` }} /></span>}</button>}
+        {heat && <div className="schip"><Stars n={heat.stars} title={heatLine(heat)} /></div>}
+        {looks.length > 0 && <button className={`schip ${open === 'missions' ? 'on' : ''}`} onClick={() => toggle('missions')}><span className="sk">Missions</span><b>{live} of {looks.length}</b></button>}
+        <button className={`schip ${open === 'afford' ? 'on' : ''}`} onClick={() => toggle('afford')}><span className="sk">Can I</span><b>afford it?</b></button>
+      </div>
+      {open && (
+        <div className="glass strip-pop">
+          {open === 'afford' && <Afford data={data} size="m" />}
+          {open === 'missions' && <Missions data={data} day={day} />}
+          {open === 'tiers' && <TiersHero data={data} day={day} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function HeistView({ data, day }: { data: BudgetData; day: Day }) {
+  const hud = hudOf(data);
+  const { w, h } = useWindowSize();
+  const compact = w < COMPACT.w || h < COMPACT.h;
+  const hasWishes = hud.cooldown && (data.settings.wishes ?? []).length > 0;
+  if (compact) {
+    return (
+      <div className="heist-body compact">
+        <Strip data={data} day={day} hud={hud} />
+        <Readouts data={data} day={day} heatOn={false} cols={w >= 760 ? 2 : 1} />
+      </div>
+    );
+  }
+  const cards: ReactNode[] = [
+    <Objective key="obj" data={data} day={day} />,
+    <section key="afford" className="glass afford-card"><div className="kick">Can I afford it?</div><Afford data={data} size="l" /></section>,
+  ];
+  if (hud.missions) cards.push(<section key="missions" className="glass missions-card"><div className="kick">Missions this week</div><Missions data={data} day={day} /></section>);
+  if (hasWishes) cards.push(<section key="cool" className="glass wish-card"><div className="kick">Cooling down</div><Wishes data={data} size="m" /></section>);
+  // Four cards sit two by two. Two or three share a row, except with nothing above them, where two stack so each gets the full width.
+  const cols = cards.length === 4 ? 2 : cards.length <= 2 && !hud.tiers ? 1 : cards.length;
+  return (
+    <div className={`heist-body ${hud.tiers ? 'with-tiers' : ''}`}>
+      <div className="heist-left">
+        {hud.tiers && <TiersHero data={data} day={day} />}
+        <div className="heist-cards" style={{ ['--cols' as string]: cols, ['--crow' as string]: Math.ceil(cards.length / cols) }}>{cards}</div>
+      </div>
+      <Readouts data={data} day={day} heatOn={hud.heat} />
+    </div>
+  );
+}
+
+// ---------- Splashes: money in, a mission done, a new tier ----------
+
+export interface SplashInfo { big: string; tag: string; tone: 'money' | 'mission' | 'tier' }
+
+export function Splash({ big, tag, tone, onDone }: SplashInfo & { onDone: () => void }) {
+  useEffect(() => { const t = setTimeout(onDone, 4200); return () => clearTimeout(t); }, [onDone]);
+  const rays = useMemo(() => Array.from({ length: 18 }, (_, k) => k * 20), []);
+  return (
+    <div className={`payday ${tone}`} onClick={onDone} role="status">
+      <svg className="pd-rays" viewBox="-100 -100 200 200" aria-hidden>{rays.map((a) => <polygon key={a} points="0,0 -6,-100 6,-100" transform={`rotate(${a})`} />)}</svg>
+      <div className="pd-card">
+        <div className={`pd-num ${big.length > 12 ? 'long' : ''}`}>{big}</div>
+        <div className="pd-tag">{tag}</div>
+      </div>
+    </div>
+  );
+}
+
+export const moneySplash = (cents: Cents, tag: string): SplashInfo => ({ big: `+${fmt(cents)}`, tag, tone: 'money' });

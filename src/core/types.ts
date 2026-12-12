@@ -178,6 +178,22 @@ export interface Settings {
   four: Partial<Record<FourSlot, string | null>>;
   /** Clack: show the four together in one tile instead of four tiles. */
   fourTile: boolean;
+  /** Clack: your own short names for accounts, keyed by account id. Blank means the account's name. */
+  nicknames: Record<string, string>;
+  /** Clack: the badge icon for each account, keyed by account id. */
+  acctIcons: Record<string, AcctIcon>;
+  /** Clack: the picture behind the dashboard. */
+  backdrop: Backdrop;
+  /** Clack: how frosted the glass panels are, 0 (clear) to 100 (milky). */
+  frost: number;
+  /** Clack: the savings tiers. */
+  tiers: TierSettings;
+  /** Clack: which game pieces show on the StashMe screen. */
+  hud: HudToggles;
+  /** Clack: weekly missions. */
+  missions: Mission[];
+  /** Clack: sound effects, and how loud, 0 to 100. */
+  sound: { on: boolean; volume: number };
 }
 
 /** Clack account kinds. Spending counts toward Today's room, Bills is checked against bills due, Savings gets growth and months covered. */
@@ -189,6 +205,17 @@ export type FourSlot = 'main' | 'living' | 'fun' | 'savings';
 export type TileDisplay = 'number' | 'ring' | 'bar' | 'line';
 export type TileFont = 'clean' | 'round' | 'serif' | 'mono';
 export interface TileStyle { display?: TileDisplay; font?: TileFont; scale?: 's' | 'm' | 'l' }
+export type Backdrop = 'dusk' | 'beach' | 'coral' | 'lagoon' | 'lilac';
+export type AcctIcon = 'vault' | 'cash' | 'house' | 'wallet' | 'cocktail' | 'coins' | 'gem' | 'plane' | 'bag' | 'card' | 'stash';
+export interface Tier { name: string; cents: Cents }
+/** Which preset the tiers come from ('custom' once you rename or change one), and which accounts they add up. An empty list means every savings account. */
+export interface TierSettings { set: string; list: Tier[]; accounts: string[] }
+export interface HudToggles { tiers: boolean; payday: boolean; heat: boolean; missions: boolean; cooldown: boolean }
+/**
+ * A weekly mission. 'cap' keeps a category at or under capCents from Monday until the day it ends (0 means none at all);
+ * 'save' moves goalCents into savings during the week. endDow is the weekday the mission ends, 1 Monday to 7 Sunday.
+ */
+export interface Mission { id: string; kind: 'cap' | 'save'; category?: string; capCents?: Cents; goalCents?: Cents; endDow: number; on: boolean }
 export interface TilePlace { i: string; x: number; y: number; w: number; h: number }
 
 export const DEFAULT_FEATURES: Features = { wishlist: true, menuBar: true, eatingOut: true, celebrations: true, phone: false };
@@ -216,6 +243,10 @@ export const DEFAULT_SETTINGS: Settings = {
   tiles: [],
   look: 'light',
   billsPaid: {}, tileStyle: {}, four: {}, fourTile: true,
+  nicknames: {}, acctIcons: {}, backdrop: 'dusk', frost: 60, tiers: { set: 'ramen', list: [], accounts: [] },
+  hud: { tiers: true, payday: true, heat: true, missions: true, cooldown: true },
+  missions: [{ id: 'mission-eatout', kind: 'cap', category: 'Eating out', capCents: 6000, endDow: 7, on: true }],
+  sound: { on: true, volume: 60 },
 };
 
 /** What happened when a month was closed out. One per month; undoing it removes its transfers. */

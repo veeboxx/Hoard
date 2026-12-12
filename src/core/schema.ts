@@ -54,7 +54,7 @@ export function upsertSql(spec: TableSpec, rec: Record<string, unknown>): { sql:
 
 /** Fills in anything newer than the saved settings, including each feature switch. */
 export function normalizeSettings(saved: Partial<Settings> | null | undefined): Settings {
-  return { ...DEFAULT_SETTINGS, ...(saved ?? {}), features: { ...DEFAULT_SETTINGS.features, ...(saved?.features ?? {}) } };
+  return { ...DEFAULT_SETTINGS, ...(saved ?? {}), features: { ...DEFAULT_SETTINGS.features, ...(saved?.features ?? {}) }, hud: { ...DEFAULT_SETTINGS.hud, ...(saved?.hud ?? {}) }, sound: { ...DEFAULT_SETTINGS.sound, ...(saved?.sound ?? {}) } };
 }
 
 export function settingsFrom(rows: { key: string; value: string }[]): Settings {

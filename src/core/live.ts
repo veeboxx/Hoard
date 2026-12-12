@@ -4,7 +4,7 @@
 import { accountBalance, billsForMonth, latestCheckin, type BillDue } from './budget';
 import { type Cents, divCents, fmt, fmtExact, sum } from './money';
 import { type Day, addDays, addMonths, daysBetween, daysInMonth, monthOf, parts, shortDay, today } from './dates';
-import type { Account, AccountKind, AccountMeta, Bill, BudgetData, FourSlot, TilePlace, Wish } from './types';
+import type { Account, AccountKind, AccountMeta, Bill, BudgetData, FourSlot, Tier, TilePlace, Wish } from './types';
 
 export const PALETTE = ['#3d6fe0', '#e2662b', '#2a9d62', '#8a5cf0', '#d8468c', '#0f9aa6', '#c99a14', '#6b7280'];
 export const KIND_LABEL: Record<AccountKind, string> = {
@@ -257,7 +257,7 @@ export function affordLive(data: BudgetData, day: Day, amountCents: Cents, accou
   const ls = liveAccounts(data, day);
   const l = ls.find((x) => x.account.id === accountId);
   if (!l) return { ok: null, answer: 'Pick an account.', tradeoffs: [] };
-  const name = l.account.name;
+  const name = nick(data, l.account);
   if (l.cents === null) return { ok: null, answer: `${name} isn't linked yet, so I can't see what's in it.`, tradeoffs: [] };
   const after = l.cents - amountCents;
   const days = l.refill?.days ?? daysToGo(day);
@@ -275,7 +275,7 @@ export function affordLive(data: BudgetData, day: Day, amountCents: Cents, accou
       const b = billsLeft(data, day);
       if (b && b.dueCents > 0) {
         const spare = after - b.dueCents;
-        if (spare < 0) return { ok: false, answer: `Not from ${name} right now. It holds ${fmt(l.cents)}, but ${fmt(b.dueCents)} of bills are still due, so you'd be ${fmt(-spare)} short for them.`, tradeoffs: coverFrom(ls, accountId, -spare) };
+        if (spare < 0) return { ok: false, answer: `Not from ${name} right now. It holds ${fmt(l.cents)}, but ${fmt(b.dueCents)} of bills are still due, so you'd be ${fmt(-spare)} short for them.`, tradeoffs: coverFrom(data, ls, accountId, -spare) };
         return { ok: true, answer: `Yes. ${name} drops to ${fmt(after)}, which still covers the ${fmt(b.dueCents)} of bills due and leaves ${fmt(spare)}.`, tradeoffs };
       }
     }
@@ -286,15 +286,15 @@ export function affordLive(data: BudgetData, day: Day, amountCents: Cents, accou
   if (l.refill?.lastCents && l.refill.learned) {
     tradeoffs.push(`Wait ${days} ${days === 1 ? 'day' : 'days'} until about ${shortDay(l.refill.next)}, when ${name} usually gets ${fmt(l.refill.lastCents)}.`);
   }
-  tradeoffs.push(...coverFrom(ls, accountId, short));
+  tradeoffs.push(...coverFrom(data, ls, accountId, short));
   return { ok: false, answer, tradeoffs: tradeoffs.slice(0, 3) };
 }
 
-function coverFrom(ls: LiveAccount[], accountId: string, short: Cents): string[] {
+function coverFrom(data: BudgetData, ls: LiveAccount[], accountId: string, short: Cents): string[] {
   const out: string[] = [];
   for (const o of ls) {
     if (o.account.id === accountId || o.cents === null || (o.meta.kind !== 'spending' && o.meta.kind !== 'savings')) continue;
-    if (o.cents >= short) out.push(`Cover the ${fmt(short)} from ${o.account.name}, which leaves ${fmt(o.cents - short)} there.`);
+    if (o.cents >= short) out.push(`Cover the ${fmt(short)} from ${nick(data, o.account)}, which leaves ${fmt(o.cents - short)} there.`);
   }
   return out.slice(0, 3);
 }
@@ -435,4 +435,43 @@ export function layoutFor(specs: TileSpec[], saved: TilePlace[]): TilePlace[] {
 
 export function defaultLayout(specs: TileSpec[]): TilePlace[] {
   return layoutFor(specs, []);
+}
+
+// ---------- Nicknames and tiers ----------
+
+/** The name to show for an account: your nickname for it, or its own name. */
+export function nick(data: BudgetData, a: Account): string {
+  return data.settings.nicknames?.[a.id]?.trim() || a.name;
+}
+
+const tr = (name: string, dollars: number): Tier => ({ name, cents: dollars * 100 });
+export const TIER_SETS: { id: string; label: string; list: Tier[] }[] = [
+  { id: 'ramen', label: 'Ramen to yacht', list: [tr('Ramen Rich', 1000), tr('Couch Cushion King', 5000), tr('Shrimp Cocktail Tier', 10000), tr('Boat Shoes', 25000), tr('Yacht Mode', 50000)] },
+  { id: 'stash', label: 'Stash puns', list: [tr('Stash Strapped', 500), tr('Stash Flow', 2500), tr('Stash Cow', 10000), tr('Stash Bash', 25000), tr('Stashionaire', 100000)] },
+  { id: 'heist', label: 'The job', list: [tr('Pocket Change', 500), tr('Getaway Car', 2500), tr('The Score', 10000), tr('Inside Job', 25000), tr('The Big One', 75000)] },
+  { id: 'goblin', label: 'Goblin hoard', list: [tr('Copper Pile', 500), tr('Silver Sack', 2500), tr('Gold Hoard', 10000), tr('Gem Vault', 25000), tr("Dragon's Bed", 100000)] },
+];
+
+/** The tier ladder in use: a preset, or your own once you've renamed or changed one. Always sorted by amount. */
+export function tierList(data: BudgetData): Tier[] {
+  const s = data.settings.tiers;
+  const list = s?.set === 'custom' && s.list.length ? s.list : (TIER_SETS.find((x) => x.id === s?.set) ?? TIER_SETS[0]).list;
+  return [...list].sort((a, b) => a.cents - b.cents);
+}
+
+export interface TierLook { list: Tier[]; cents: Cents; accounts: Account[]; reached: number; next: Tier | null; share: number }
+
+/** How far up the ladder you are, measured on the accounts you chose (every savings account when you chose none). */
+export function tierLook(data: BudgetData, day: Day): TierLook | null {
+  const list = tierList(data);
+  const chosen = (data.settings.tiers?.accounts ?? []).map((id) => data.accounts.find((a) => a.id === id)).filter((a): a is Account => !!a);
+  const ls = chosen.length ? chosen.map((a) => liveAccount(data, a, day)) : ofKind(liveAccounts(data, day), 'savings');
+  if (!ls.length || !list.length) return null;
+  const cents = sum(ls.filter((l) => l.cents !== null).map((l) => l.cents!));
+  let reached = -1;
+  list.forEach((x, k) => { if (cents >= x.cents) reached = k; });
+  const next = list[reached + 1] ?? null;
+  const floor = reached >= 0 ? list[reached].cents : 0;
+  const share = next ? Math.max(0, Math.min(1, (cents - floor) / (next.cents - floor))) : 1;
+  return { list, cents, accounts: ls.map((l) => l.account), reached, next, share };
 }

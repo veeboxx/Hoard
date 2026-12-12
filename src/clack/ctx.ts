@@ -1,7 +1,8 @@
 import { createContext, useContext } from 'react';
 import type { Day } from '../core/dates';
+import type { SplashInfo } from './heist';
 
-export type SettingsTab = 'accounts' | 'bills' | 'banks' | 'look';
+export type SettingsTab = 'accounts' | 'bills' | 'banks' | 'game' | 'look' | 'tiers';
 
 export interface ClackActions {
   day: Day;
@@ -11,6 +12,7 @@ export interface ClackActions {
   settings: (tab?: SettingsTab) => void;
   toast: (msg: string) => void;
   celebrate: (title: string, line: string) => void;
+  splash: (s: SplashInfo) => void;
 }
 
 export const ClackCtx = createContext<ClackActions | null>(null);

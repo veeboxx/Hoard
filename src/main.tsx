@@ -6,6 +6,7 @@ import './styles.css';
 import './themes.css';
 import './stage.css';
 import './clack/clack.css';
+import './clack/heist.css';
 
 const root = ReactDOM.createRoot(document.getElementById('root')!);
 const render = () => root.render(<React.StrictMode><ClackApp /></React.StrictMode>);

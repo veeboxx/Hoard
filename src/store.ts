@@ -67,7 +67,7 @@ class LocalAdapter implements Adapter {
   async loadAll() {
     try {
       const raw = localStorage.getItem(this.key);
-      this.data = raw ? { ...EMPTY, ...JSON.parse(raw) } : structuredClone(EMPTY);
+      if (raw) { const d = JSON.parse(raw); this.data = { ...EMPTY, ...d, settings: normalizeSettings(d.settings) }; } else this.data = structuredClone(EMPTY);
     } catch {
       this.data = structuredClone(EMPTY);
     }
