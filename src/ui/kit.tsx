@@ -106,6 +106,8 @@ export function Seg<T extends string>({ value, options, onChange }: { value: T; 
       if (!el || !on) return;
       el.style.setProperty('--seg-x', `${on.offsetLeft}px`);
       el.style.setProperty('--seg-w', `${on.offsetWidth}px`);
+      el.style.setProperty('--seg-y', `${on.offsetTop}px`);
+      el.style.setProperty('--seg-h', `${on.offsetHeight}px`);
       el.classList.add('ride');
     };
     place();

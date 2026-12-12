@@ -119,7 +119,7 @@ h1, h2, .welcome h1, .hero h1 { font-family: var(--head-font); }
 .seg button:hover { color: var(--chip-text); }
 .seg button:active { transform: scale(.95); }
 .seg button.on { color: var(--chip-text); background: var(--chip-bg); box-shadow: var(--chip-shadow); }
-.seg::before { content: ""; display: none; position: absolute; z-index: 0; top: var(--seg-pad); bottom: var(--seg-pad); left: 0; width: var(--seg-w, 0); transform: translateX(var(--seg-x, 0));
+.seg::before { content: ""; display: none; position: absolute; z-index: 0; top: 0; left: 0; width: var(--seg-w, 0); height: var(--seg-h, calc(100% - 2 * var(--seg-pad))); transform: translate(var(--seg-x, 0), var(--seg-y, var(--seg-pad)));
   background: var(--chip-bg); border: var(--chip-border); border-radius: var(--chip-radius); box-shadow: var(--chip-shadow); box-sizing: border-box;
   transition: transform var(--slide) var(--spring), width var(--slide) var(--spring); }
 .seg.ride::before { display: block; }
@@ -1501,6 +1501,7 @@ h1, h2, .welcome h1, .hero h1 { font-family: var(--head-font); }
   --big-font: 'Bricolage Grotesque', -apple-system, sans-serif;
   --bg: #f6f0ff;
   --panel: rgba(255,255,255,.35);
+  --sheet: #fdfbff;
   --sidebar: rgba(255,255,255,.55);
   --raise: #ffffff;
   --sunk: #ece6fb;
@@ -1518,7 +1519,7 @@ h1, h2, .welcome h1, .hero h1 { font-family: var(--head-font); }
   --investing: #a33fd1;
   --hover: rgba(98,64,240,.06);
   --press: rgba(98,64,240,.1);
-  --scrim: rgba(43,34,64,.25);
+  --scrim: rgba(43,34,64,.4);
   --knob: #ffffff;
   --knob-shadow: 0 3px 0 #d4c9f0, 0 4px 8px rgba(80,60,140,.2);
   --shadow-card: 0 8px 0 #e4dcf5, 0 14px 24px rgba(80,60,140,.1);

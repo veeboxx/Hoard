@@ -47,7 +47,8 @@ export function Budget() {
           <Field label="Bills, per month"><div className="input money num" style={{ background: 'var(--sunk)' }}>{fmtExact(billsMonthly)}</div></Field>
         </div>
         <div className="row" style={{ marginTop: 14 }}>
-          {left === 0 ? <span className="pill good">Every dollar has a job</span>
+          {p.incomeCents === 0 ? <span className="pill">Add your take-home pay to see how the plan adds up.</span>
+            : left === 0 ? <span className="pill good">Every dollar has a job</span>
             : left > 0 ? <span className="pill">{fmt(left)} a month unassigned. It ends up in the savings move.</span>
               : <span className="pill bad">{fmt(-left)} more planned than you earn</span>}
           <span className="spacer" />
