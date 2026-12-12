@@ -216,6 +216,41 @@ export function wishLooks(data: BudgetData, day: Day): WishLook[] {
   })).sort((a, b) => a.wish.checkOn.localeCompare(b.wish.checkOn));
 }
 
+// ---------- Balance over time ----------
+
+export interface BalancePoint { day: Day; cents: Cents; estimated: boolean }
+
+/**
+ * Daily balances for the last n days, today included. From the first known balance on, each day is the real balance.
+ * Days before it are rebuilt by walking back from that balance through the bank's transactions, as far back as they go,
+ * and marked estimated. Bank sync records a balance every day it runs, so the real part grows on its own.
+ */
+export function balanceSeries(data: BudgetData, accountId: string, day: Day, n = 30): BalancePoint[] {
+  const cks = data.checkins.filter((c) => c.accountId === accountId && c.date <= day);
+  if (!cks.length) return [];
+  const firstDay = cks.reduce((a, c) => (c.date < a ? c.date : a), cks[0].date);
+  const firstCents = accountBalance(data, accountId, firstDay).cents;
+  const before = data.transactions.filter((t) => t.accountId === accountId && t.kind !== 'adjustment' && t.date <= firstDay);
+  const earliest = before.reduce<Day | null>((a, t) => (!a || t.date < a ? t.date : a), null);
+  const from = earliest ? addDays(earliest, -1) : firstDay;
+  const out: BalancePoint[] = [];
+  for (let k = n - 1; k >= 0; k--) {
+    const d = addDays(day, -k);
+    if (d >= firstDay) out.push({ day: d, cents: accountBalance(data, accountId, d).cents, estimated: false });
+    else if (d >= from) out.push({ day: d, cents: firstCents - sum(before.filter((t) => t.date > d).map((t) => t.amountCents)), estimated: true });
+  }
+  return out;
+}
+
+/** Several accounts added up day by day, over the days they all have. */
+export function seriesTotal(data: BudgetData, ids: string[], day: Day, n = 30): BalancePoint[] {
+  const all = ids.map((id) => balanceSeries(data, id, day, n)).filter((s) => s.length);
+  if (!all.length) return [];
+  const start = all.reduce((a, s) => (s[0].day > a ? s[0].day : a), all[0][0].day);
+  const trimmed = all.map((s) => s.filter((p) => p.day >= start));
+  return trimmed[0].map((p, k) => ({ day: p.day, cents: sum(trimmed.map((s) => s[k]?.cents ?? 0)), estimated: trimmed.some((s) => s[k]?.estimated) }));
+}
+
 // ---------- The tile grid ----------
 
 export const COLS = 12;

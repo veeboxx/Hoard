@@ -86,7 +86,7 @@ export function ClackApp() {
   const specs = useMemo(() => tileSpecs(data, day), [data, day]);
   const layout = useMemo(() => layoutFor(specs, data.settings.tiles ?? []), [specs, data.settings.tiles]);
   const commit = useCallback((l: TilePlace[]) => { store.saveSettings({ ...store.data.settings, tiles: l }); }, []);
-  const resetLayout = useCallback(async () => { await store.saveSettings({ ...store.data.settings, tiles: [] }); showToast('Tiles are back in their first places'); }, [showToast]);
+  const resetLayout = useCallback(async () => { await store.saveSettings({ ...store.data.settings, tiles: [], tileStyle: {} }); showToast('Tiles are back in their first places'); }, [showToast]);
 
   const act: ClackActions = useMemo(() => ({
     day, syncing, lastSync,

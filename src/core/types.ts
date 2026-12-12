@@ -172,12 +172,17 @@ export interface Settings {
   look: 'light' | 'jelly';
   /** Clack: bills you marked paid by hand, as billId to the month you marked. */
   billsPaid: Record<string, string>;
+  /** Clack: how each tile shows its numbers and which type it uses, keyed by tile id. */
+  tileStyle: Record<string, TileStyle>;
 }
 
 /** Clack account kinds. Spending counts toward Today's room, Bills is checked against bills due, Savings gets growth and months covered. */
 export type AccountKind = 'spending' | 'bills' | 'savings' | 'show' | 'hide';
 export interface AccountMeta { kind: AccountKind; color: string; monthlyCents: Cents }
 export interface Wish { id: string; name: string; priceCents: Cents; accountId: string; addedOn: Day; checkOn: Day }
+export type TileDisplay = 'number' | 'ring' | 'bar' | 'line';
+export type TileFont = 'clean' | 'round' | 'serif' | 'mono';
+export interface TileStyle { display?: TileDisplay; font?: TileFont; scale?: 's' | 'm' | 'l' }
 export interface TilePlace { i: string; x: number; y: number; w: number; h: number }
 
 export const DEFAULT_FEATURES: Features = { wishlist: true, menuBar: true, eatingOut: true, celebrations: true, phone: false };
@@ -204,7 +209,7 @@ export const DEFAULT_SETTINGS: Settings = {
   wishes: [],
   tiles: [],
   look: 'light',
-  billsPaid: {},
+  billsPaid: {}, tileStyle: {},
 };
 
 /** What happened when a month was closed out. One per month; undoing it removes its transfers. */

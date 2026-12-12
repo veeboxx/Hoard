@@ -80,7 +80,7 @@
 .grid.arranging { background-image: radial-gradient(circle, color-mix(in srgb, var(--text) 13%, transparent) 1px, transparent 1.4px); background-size: 20px 20px; border-radius: 22px; }
 .tile-ghost { position: absolute; top: 0; left: 0; border-radius: 20px; border: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 7%, transparent); transition: transform 260ms var(--spring), width 260ms var(--spring), height 260ms var(--spring); pointer-events: none; }
 
-.tile { position: absolute; top: 0; left: 0; display: flex; flex-direction: column; background: var(--raise); border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 20px; box-shadow: var(--shadow-card); overflow: hidden;
+.tile { position: absolute; top: 0; left: 0; display: flex; flex-direction: column; background: var(--raise); border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 20px; box-shadow: var(--shadow-card);
   transition: transform 520ms var(--spring), width 520ms var(--spring), height 520ms var(--spring), box-shadow 240ms var(--ease);
   animation: tileFade 620ms var(--spring) both; animation-delay: calc(var(--n, 0) * 45ms); }
 .tile:hover { box-shadow: var(--shadow); }
@@ -112,8 +112,8 @@ body.resizing, body.resizing * { cursor: nwse-resize !important; user-select: no
 /* Shared pieces inside tiles */
 .kdot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
 .kdot.big { width: 14px; height: 14px; background: var(--acc); }
-.hero-num { font-size: clamp(28px, 21cqmin, 68px); font-weight: 750; letter-spacing: -0.035em; line-height: 1; }
-.big-num { font-size: clamp(20px, 20cqmin, 40px); font-weight: 700; letter-spacing: -0.03em; line-height: 1.05; }
+.hero-num { font-size: calc(clamp(28px, 21cqmin, 68px) * var(--scale, 1)); font-weight: 750; letter-spacing: -0.035em; line-height: 1; }
+.big-num { font-size: calc(clamp(20px, 20cqmin, 40px) * var(--scale, 1)); font-weight: 700; letter-spacing: -0.03em; line-height: 1.05; }
 .sub { font-size: 12px; color: var(--text-2); margin-top: 5px; }
 .tile-empty { color: var(--text-2); font-size: 12.5px; line-height: 1.45; margin: auto 0; }
 .head-row { display: flex; align-items: flex-start; gap: 10px; justify-content: space-between; }
@@ -137,7 +137,13 @@ body.resizing, body.resizing * { cursor: nwse-resize !important; user-select: no
 .acct-tile { display: flex; flex-direction: column; height: 100%; gap: 2px; }
 .acct-tile .btn { align-self: flex-start; margin-top: 8px; }
 .acct-tile .enter { display: flex; flex-direction: column; gap: 8px; }
-.spark { width: 100%; flex: 1; min-height: 18px; max-height: 70px; margin-top: auto; padding-top: 6px; overflow: visible; }
+.spark-wrap { flex: 1; min-height: 22px; display: flex; flex-direction: column; margin-top: auto; padding-top: 8px; }
+.spark-wrap.big { max-height: none; }
+.spark { width: 100%; flex: 1; min-height: 18px; max-height: 80px; overflow: visible; }
+.spark-wrap.big .spark { max-height: none; }
+.spark-axis { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--text-3); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.spark-none { margin-top: auto; }
+.acct-bar { margin-top: auto; padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
 .spark path { animation: fadeIn 800ms var(--ease) both; }
 
 /* Bills */
@@ -205,3 +211,55 @@ body.resizing, body.resizing * { cursor: nwse-resize !important; user-select: no
 :root.clack.jelly .tile-ghost { border-radius: 28px; }
 :root.clack.jelly .verdict, :root.clack.jelly .acct-edit { border-radius: 20px; }
 :root.clack.jelly .clack-title h1 { font-weight: 800; }
+
+/* Per-tile style: a small menu in the title bar */
+.tile:has(.tile-menu.open) { z-index: 20; }
+.tile-menu { position: relative; flex: none; }
+.tile-menu-btn { width: 24px; height: 22px; border: 0; border-radius: 7px; background: transparent; color: var(--text-3); display: grid; place-items: center; opacity: 0; transition: opacity 200ms var(--ease), background 160ms, transform 160ms var(--spring); cursor: pointer; padding: 0; }
+.tile-menu-btn svg { width: 15px; height: 15px; }
+.tile:hover .tile-menu-btn, .arranging .tile-menu-btn, .tile-menu.open .tile-menu-btn { opacity: 1; }
+.tile-menu-btn:hover { background: var(--hover); color: var(--text); }
+.tile-menu-btn:active { transform: scale(.88); }
+.tile-pop { position: absolute; right: -6px; top: 28px; width: 268px; padding: 12px; background: var(--sheet, var(--raise)); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-lift); z-index: 30; animation: popIn 360ms var(--spring) both; transform-origin: top right; font-family: var(--font); cursor: default; }
+@keyframes popIn { from { opacity: 0; scale: .9; translate: 0 -6px; } }
+.pop-label { font-size: 11px; font-weight: 650; color: var(--text-3); letter-spacing: .03em; margin: 2px 2px 6px; }
+.pop-label:not(:first-child) { margin-top: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chips button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--raise); color: var(--text); border-radius: 10px; padding: 5px 9px; font-size: 12px; font-weight: 550; cursor: pointer; transition: transform 160ms var(--squish), border-color 160ms, background 160ms; }
+.chips button:hover { border-color: var(--line-strong); }
+.chips button:active { transform: scale(1.05, .92); }
+.chips button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--raise)); color: var(--accent); }
+.dicon { width: 14px; height: 14px; }
+.font-sample { font-size: 14px; font-weight: 650; line-height: 1; }
+
+/* Type styles, set per tile */
+.tile[data-font="round"], .chips [data-font="round"] .font-sample { font-family: 'Nunito', var(--font); }
+.tile[data-font="serif"], .chips [data-font="serif"] .font-sample { font-family: 'Gelasio', Georgia, serif; }
+.tile[data-font="mono"], .chips [data-font="mono"] .font-sample { font-family: 'Space Mono', ui-monospace, monospace; }
+.tile[data-font="round"] .hero-num, .tile[data-font="round"] .big-num { font-weight: 850; letter-spacing: -0.02em; }
+.tile[data-font="serif"] .hero-num, .tile[data-font="serif"] .big-num { font-weight: 600; letter-spacing: -0.02em; }
+.tile[data-font="mono"] .hero-num, .tile[data-font="mono"] .big-num { font-weight: 700; letter-spacing: -0.05em; }
+.tile[data-font="mono"] .tile-title { text-transform: uppercase; letter-spacing: .08em; font-size: 11px; }
+.tile[data-font="serif"] .tile-title { font-style: italic; font-weight: 600; font-size: 13.5px; }
+.tile[data-font="mono"] .sub, .tile[data-font="mono"] .small { font-size: 11px; }
+.tile .tile-pop { font-style: normal; text-transform: none; letter-spacing: normal; }
+
+/* Ring display */
+.ring-layout { display: flex; flex-direction: row; align-items: center; gap: 16px; height: 100%; }
+.ring { position: relative; height: 100%; max-height: 220px; aspect-ratio: 1; flex: none; max-width: 58%; }
+.ring svg { width: 100%; height: 100%; rotate: -90deg; overflow: visible; }
+.ring-track { fill: none; stroke: var(--sunk); stroke-width: 9; }
+.ring-fill { fill: none; stroke-width: 9; stroke-linecap: round; transition: stroke-dashoffset 900ms var(--spring); animation: ringIn 1100ms var(--spring) both; }
+@keyframes ringIn { from { stroke-dashoffset: 264; } }
+.ring-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.ring-num { font-size: calc(clamp(14px, 13cqmin, 34px) * var(--scale, 1)); font-weight: 750; letter-spacing: -0.03em; line-height: 1; }
+.ring-cap { font-size: 11px; color: var(--text-3); margin-top: 3px; }
+.ring-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.ring-side .room-total { margin-top: 4px; }
+.ring-side .pill { align-self: flex-start; }
+@container (max-width: 210px) { .ring-layout { justify-content: center; } .ring { max-width: 100%; } .ring-side { display: none; } }
+:root.reduced .ring-fill { animation: none; transition: none; }
+
+/* Keychain save feedback */
+.secret-err { color: var(--bad, #c0392b); font-weight: 550; }
+.secret-ok { color: var(--good, #2f8f5b); font-weight: 550; }

@@ -173,7 +173,7 @@ function Banks() {
         <Field label="Refresh automatically"><select className="input" value={s.plaidAutoMinutes} onChange={(e) => set({ plaidAutoMinutes: Number(e.target.value) })}>{[[0, 'Off'], [15, 'Every 15 minutes'], [30, 'Every 30 minutes'], [60, 'Every hour'], [240, 'Every 4 hours']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
       </div>
       <SecretField name="plaid_client_id" label="Plaid client ID" />
-      <SecretField name="plaid_secret" label={`Plaid secret (${s.plaidEnv})`} />
+      <SecretField key={s.plaidEnv} name={s.plaidEnv === 'production' ? 'plaid_secret_production' : 'plaid_secret_sandbox'} label={`Plaid secret (${s.plaidEnv})`} />
       <div className="row">
         <button className="btn primary" disabled={busy || !isTauri} onClick={async () => {
           setBusy(true); setErr('');
@@ -281,7 +281,7 @@ function Look({ onClose }: { onClose: () => void }) {
       {s.features.wishlist && (
         <Field label="Wishlist wait"><select className="input" style={{ width: 160 }} value={s.wishWaitDays} onChange={(e) => set({ wishWaitDays: Number(e.target.value) })}>{[1, 2, 3, 5, 7, 14].map((d) => <option key={d} value={d}>{d} {d === 1 ? 'day' : 'days'}</option>)}</select></Field>
       )}
-      <div className="row"><button className="btn" onClick={async () => { await set({ tiles: [] }); toast('Tiles are back in their first places'); onClose(); }}>Reset tile layout</button></div>
+      <div className="row"><button className="btn" onClick={async () => { await set({ tiles: [], tileStyle: {} }); toast('Tiles are back in their first places'); onClose(); }}>Reset tile layout and styles</button></div>
     </div>
   );
 }

@@ -11,7 +11,7 @@ export const ROW = 44;
 export type TileSize = 's' | 'm' | 'l';
 export const sizeOf = (t: { w: number; h: number }): TileSize => (t.h <= 2 || t.w * t.h <= 4 ? 's' : t.w >= 5 && t.h >= 5 ? 'l' : 'm');
 
-export interface TileView { title: ReactNode; body: ReactNode; tone?: string }
+export interface TileView { title: ReactNode; body: ReactNode; tone?: string; menu?: ReactNode; font?: string; scale?: number }
 
 interface Drag { i: string; mode: 'move' | 'resize'; px: number; py: number; dx: number; dy: number; orig: TilePlace; preview: TilePlace[] }
 
@@ -91,11 +91,12 @@ export function Grid({ layout, specs, arranging, onCommit, render }: {
             : { ...o, width: Math.max((spec?.minW ?? 2) * colW, o.width + drag.dx), height: Math.max((spec?.minH ?? 2) * ROW, o.height + drag.dy) };
         }
         return (
-          <section key={t.i} data-size={sizeOf(t)} data-w={t.w} data-h={t.h}
+          <section key={t.i} data-size={sizeOf(t)} data-w={t.w} data-h={t.h} data-font={view.font ?? 'clean'}
             className={`tile ${view.tone ?? ''} ${held ? `held ${drag?.mode}` : ''} ${landed === t.i ? 'landed' : ''}`}
-            style={{ transform: `translate(${p.left}px, ${p.top}px)`, width: p.width, height: p.height, ['--n' as string]: n }}>
+            style={{ transform: `translate(${p.left}px, ${p.top}px)`, width: p.width, height: p.height, ['--n' as string]: n, ['--scale' as string]: view.scale ?? 1 }}>
             <header className="tile-head" onPointerDown={(e) => start(e, t.i, 'move')} title="Drag to move">
               <span className="tile-title">{view.title}</span>
+              {view.menu}
               <svg className="grip" viewBox="0 0 12 12" aria-hidden><g fill="currentColor"><circle cx="3" cy="3" r="1.1" /><circle cx="9" cy="3" r="1.1" /><circle cx="3" cy="9" r="1.1" /><circle cx="9" cy="9" r="1.1" /><circle cx="6" cy="6" r="1.1" /></g></svg>
             </header>
             <div className="tile-body">{view.body}</div>

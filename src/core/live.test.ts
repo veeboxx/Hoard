@@ -115,3 +115,26 @@ describe('tile grid', () => {
     expect(l.length).toBe(specs.length);
   });
 });
+
+describe('balance over time', () => {
+  it('rebuilds days before the first balance from transactions, marked estimated', async () => {
+    const { balanceSeries, seriesTotal } = await import('./live');
+    const d = data();
+    const id = 'main';
+    const tx = (accountId: string, date: string, amountCents: number, description: string) =>
+      ({ id: `t${date}`, accountId, date, amountCents, description, category: 'x', kind: 'expense', source: 'plaid', pending: false, estimated: false, createdAt: `${date}T09:00:00Z` }) as BudgetData['transactions'][number];
+    d.checkins = [{ id: 'c1', accountId: id, date: '2026-12-10', bankCents: 50000, expectedCents: 50000, diffCents: 0, status: 'within', auto: true, createdAt: '2026-12-10T08:00:00Z' }];
+    d.transactions = [
+      tx(id, '2026-12-05', -2000, 'Coffee'),
+      tx(id, '2026-12-08', -3000, 'Groceries'),
+      tx(id, '2026-12-11', -1000, 'Snack'),
+    ];
+    const s = balanceSeries(d, id, '2026-12-12', 10);
+    expect(s[0].day).toBe('2026-12-04');
+    expect(s.find((p) => p.day === '2026-12-04')).toMatchObject({ cents: 55000, estimated: true });
+    expect(s.find((p) => p.day === '2026-12-07')).toMatchObject({ cents: 53000, estimated: true });
+    expect(s.find((p) => p.day === '2026-12-10')).toMatchObject({ cents: 50000, estimated: false });
+    expect(s[s.length - 1]).toMatchObject({ day: '2026-12-12', cents: 49000, estimated: false });
+    expect(seriesTotal(d, [id, id], '2026-12-12', 3).map((p) => p.cents)).toEqual([100000, 98000, 98000]);
+  });
+});
