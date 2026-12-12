@@ -162,7 +162,23 @@ export interface Settings {
   celebrated: Record<string, number>;
   /** The folder the iPhone Shortcut saves purchases to. Empty means the iCloud Drive default. */
   phoneFolder: string;
+  /** Clack: what each account does on the dashboard, keyed by account id. */
+  accountMeta: Record<string, AccountMeta>;
+  /** Clack: things you'd like to buy, waiting a few days. */
+  wishes: Wish[];
+  /** Clack: where each tile sits on the grid. Empty means the default layout. */
+  tiles: TilePlace[];
+  /** Clack: the look. */
+  look: 'light' | 'jelly';
+  /** Clack: bills you marked paid by hand, as billId to the month you marked. */
+  billsPaid: Record<string, string>;
 }
+
+/** Clack account kinds. Spending counts toward Today's room, Bills is checked against bills due, Savings gets growth and months covered. */
+export type AccountKind = 'spending' | 'bills' | 'savings' | 'show' | 'hide';
+export interface AccountMeta { kind: AccountKind; color: string; monthlyCents: Cents }
+export interface Wish { id: string; name: string; priceCents: Cents; accountId: string; addedOn: Day; checkOn: Day }
+export interface TilePlace { i: string; x: number; y: number; w: number; h: number }
 
 export const DEFAULT_FEATURES: Features = { wishlist: true, menuBar: true, eatingOut: true, celebrations: true, phone: false };
 
@@ -184,6 +200,11 @@ export const DEFAULT_SETTINGS: Settings = {
   eatingOutCategory: 'Eating out',
   celebrated: {},
   phoneFolder: '',
+  accountMeta: {},
+  wishes: [],
+  tiles: [],
+  look: 'light',
+  billsPaid: {},
 };
 
 /** What happened when a month was closed out. One per month; undoing it removes its transfers. */

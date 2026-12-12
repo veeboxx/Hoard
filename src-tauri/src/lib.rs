@@ -10,7 +10,7 @@ use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuild
 use tauri::{Emitter, Manager};
 use tauri_plugin_sql::{Migration, MigrationKind};
 
-pub const DB_FILE: &str = "hoard.db";
+pub const DB_FILE: &str = "clack.db";
 
 #[tauri::command]
 fn db_path(app: tauri::AppHandle) -> Result<String, String> {
@@ -184,8 +184,8 @@ fn set_menu_bar_room(app: tauri::AppHandle, title: Option<String>, tooltip: Opti
         tray.set_tooltip(tooltip.as_deref()).map_err(|e| e.to_string())?;
         return Ok(());
     }
-    let open = MenuItemBuilder::with_id("tray_open", "Open Hoard").build(&app).map_err(|e| e.to_string())?;
-    let quit = MenuItemBuilder::with_id("tray_quit", "Quit Hoard").build(&app).map_err(|e| e.to_string())?;
+    let open = MenuItemBuilder::with_id("tray_open", "Open Clack").build(&app).map_err(|e| e.to_string())?;
+    let quit = MenuItemBuilder::with_id("tray_quit", "Quit Clack").build(&app).map_err(|e| e.to_string())?;
     let menu = MenuBuilder::new(&app).item(&open).separator().item(&quit).build().map_err(|e| e.to_string())?;
     let mut b = TrayIconBuilder::with_id(ID).title(&title).menu(&menu).on_menu_event(|app, event| match event.id().as_ref() {
         "tray_open" => {
@@ -213,8 +213,8 @@ fn menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> 
             None => b.build(app),
         }
     };
-    let app_menu = SubmenuBuilder::new(app, "Hoard")
-        .item(&PredefinedMenuItem::about(app, Some("About Hoard"), None)?)
+    let app_menu = SubmenuBuilder::new(app, "Clack")
+        .item(&PredefinedMenuItem::about(app, Some("About Clack"), None)?)
         .separator()
         .item(&item("settings", "Settings…", Some("Cmd+,"))?)
         .separator()
@@ -227,43 +227,22 @@ fn menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> 
         .item(&PredefinedMenuItem::quit(app, None)?)
         .build()?;
     let file = SubmenuBuilder::new(app, "File")
-        .item(&item("new_tx", "New Transaction", Some("Cmd+N"))?)
-        .item(&item("checkin", "Balance Check-In…", Some("Cmd+Shift+K"))?)
-        .separator()
-        .item(&item("import", "Import Bank CSV…", Some("Cmd+Shift+I"))?)
-        .item(&item("import_receipt", "Import Receipt…", Some("Cmd+Shift+R"))?)
-        .item(&item("export_markdown", "Export to Obsidian…", Some("Cmd+Shift+E"))?)
-        .item(&item("export_pdf", "Export as PDF…", Some("Cmd+P"))?)
         .item(&item("sync", "Refresh Banks", Some("Cmd+R"))?)
+        .item(&item("reset_layout", "Reset Tile Layout", None)?)
         .separator()
         .item(&PredefinedMenuItem::close_window(app, None)?)
         .build()?;
     let edit = SubmenuBuilder::new(app, "Edit")
         .item(&PredefinedMenuItem::undo(app, None)?)
         .item(&PredefinedMenuItem::redo(app, None)?)
-        .item(&item("undo", "Undo Last Budget Change", Some("Cmd+Alt+Z"))?)
         .separator()
         .item(&PredefinedMenuItem::cut(app, None)?)
         .item(&PredefinedMenuItem::copy(app, None)?)
         .item(&PredefinedMenuItem::paste(app, None)?)
         .item(&PredefinedMenuItem::select_all(app, None)?)
         .build()?;
-    let views = [
-        ("today", "Today"), ("inbox", "To Sort"), ("transactions", "Transactions"), ("accounts", "Accounts"),
-        ("budget", "Budget & Bills"), ("insights", "Insights"), ("chat", "Ask Your Budget"),
-    ];
-    let mut view = SubmenuBuilder::new(app, "View");
-    for (i, (id, label)) in views.iter().enumerate() {
-        view = view.item(&item(&format!("view_{id}"), label, Some(&format!("Cmd+{}", i + 1)))?);
-    }
-    let mut right = SubmenuBuilder::new(app, "Second Panel Shows");
-    for (id, label) in views.iter() {
-        right = right.item(&item(&format!("right_{id}"), label, None)?);
-    }
-    let view = view
-        .separator()
-        .item(&item("toggle_split", "Show or Hide Second Panel", Some("Cmd+\\"))?)
-        .item(&right.build()?)
+    let view = SubmenuBuilder::new(app, "View")
+        .item(&item("edit_layout", "Arrange Tiles", Some("Cmd+E"))?)
         .separator()
         .item(&PredefinedMenuItem::fullscreen(app, None)?)
         .build()?;

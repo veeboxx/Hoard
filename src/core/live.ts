@@ -1,0 +1,285 @@
+// Clack: the dashboard math. Every number starts from the live bank balance of an account,
+// not from a plan or a running total, so there is nothing to reconcile or close out.
+
+import { accountBalance, billsForMonth, latestCheckin, planFor, type BillDue } from './budget';
+import { type Cents, divCents, fmt, fmtExact, sum } from './money';
+import { type Day, addDays, addMonths, daysInMonth, monthName, monthOf, parts, today } from './dates';
+import type { Account, AccountKind, AccountMeta, Bill, BudgetData, TilePlace, Wish } from './types';
+
+export const PALETTE = ['#3d6fe0', '#e2662b', '#2a9d62', '#8a5cf0', '#d8468c', '#0f9aa6', '#c99a14', '#6b7280'];
+export const KIND_LABEL: Record<AccountKind, string> = {
+  spending: 'Spending', bills: 'Bills', savings: 'Savings', show: 'Just show', hide: 'Hidden',
+};
+
+/** A first guess at what an account is for, from its role in Hoard's data or its name. */
+export function guessKind(name: string, role?: Account['role']): AccountKind {
+  const n = name.toLowerCase();
+  if (/saving|reserve|emergency|hysa|money market|rainy/.test(n)) return 'savings';
+  if (/invest|brokerage|\bira\b|401|roth|retire|crypto/.test(n)) return 'show';
+  if (/fun|play|treat|living|grocer|everyday|household|spend|allowance/.test(n)) return 'spending';
+  if (/bill|main|checking|primary/.test(n)) return 'bills';
+  if (role === 'main') return 'bills';
+  if (role === 'living' || role === 'fun') return 'spending';
+  if (role === 'savings') return 'savings';
+  if (/credit|card|visa|amex|mastercard/.test(n)) return 'show';
+  return 'show';
+}
+
+const ROLE_COLOR: Record<Account['role'], string> = { main: '#6b7280', living: '#3d6fe0', fun: '#e2662b', savings: '#2a9d62', investing: '#8a5cf0' };
+
+/** What this account does on the dashboard: saved choices first, then a guess. */
+export function metaFor(data: BudgetData, a: Account, day: Day = today()): AccountMeta {
+  const saved = data.settings.accountMeta?.[a.id];
+  if (saved) return saved;
+  const kind = guessKind(a.name, a.role);
+  const plan = planFor(data, monthOf(day));
+  const monthlyCents = a.role === 'living' ? plan.livingCents : a.role === 'fun' ? plan.funCents : 0;
+  return { kind, color: ROLE_COLOR[a.role] ?? PALETTE[a.sort % PALETTE.length], monthlyCents };
+}
+
+export interface LiveAccount {
+  account: Account;
+  meta: AccountMeta;
+  linked: boolean;
+  /** The balance, or null when the account isn't linked and has no balance entered. */
+  cents: Cents | null;
+  /** The day that balance comes from. */
+  asOf: Day | null;
+}
+
+export function liveAccount(data: BudgetData, a: Account, day: Day): LiveAccount {
+  const meta = metaFor(data, a, day);
+  const linked = !!a.plaidAccountId;
+  const c = latestCheckin(data, a.id, day);
+  if (!linked && !c) return { account: a, meta, linked, cents: null, asOf: null };
+  return { account: a, meta, linked, cents: accountBalance(data, a.id, day).cents, asOf: c?.date ?? null };
+}
+
+/** Every account that shows on the dashboard, in your order. */
+export function liveAccounts(data: BudgetData, day: Day): LiveAccount[] {
+  return [...data.accounts].sort((a, b) => a.sort - b.sort).map((a) => liveAccount(data, a, day)).filter((l) => l.meta.kind !== 'hide');
+}
+
+export const ofKind = (ls: LiveAccount[], k: AccountKind) => ls.filter((l) => l.meta.kind === k);
+
+/** Days left in the month, today included. */
+export function daysToGo(day: Day): number {
+  return daysInMonth(monthOf(day)) - parts(day).d + 1;
+}
+
+export interface Room { perDayCents: Cents; totalCents: Cents; days: number; counted: LiveAccount[]; missing: LiveAccount[] }
+
+/** What you can spend each day: the spending accounts' balances spread over the days left. */
+export function todaysRoom(data: BudgetData, day: Day): Room | null {
+  const spending = ofKind(liveAccounts(data, day), 'spending');
+  if (!spending.length) return null;
+  const counted = spending.filter((l) => l.cents !== null);
+  const totalCents = sum(counted.map((l) => Math.max(l.cents!, 0)));
+  const days = daysToGo(day);
+  return { perDayCents: divCents(totalCents, days), totalCents, days, counted, missing: spending.filter((l) => l.cents === null) };
+}
+
+const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+
+/** A bank payment this month that looks like this bill: a close amount and, unless the amount is exact, a shared word. */
+export function billPaymentMatch(data: BudgetData, bill: Bill, day: Day, accountIds: string[]): boolean {
+  const month = monthOf(day);
+  const name = words(bill.name);
+  return data.transactions.some((t) => {
+    if (!accountIds.includes(t.accountId) || monthOf(t.date) !== month || t.amountCents >= 0 || t.kind === 'adjustment') return false;
+    if (t.billId === bill.id) return true;
+    const amt = -t.amountCents;
+    const exact = Math.abs(amt - bill.amountCents) <= 50;
+    const close = Math.abs(amt - bill.amountCents) <= Math.max(200, bill.amountCents * (bill.isEstimate ? 0.35 : 0.05));
+    const desc = words(t.description);
+    return exact || (close && name.some((w) => desc.some((d) => d.startsWith(w) || w.startsWith(d))));
+  });
+}
+
+export interface BillsLeft { accounts: LiveAccount[]; balanceCents: Cents | null; due: BillDue[]; dueCents: Cents; cushionCents: Cents | null; paidCount: number }
+
+/**
+ * Bills still to come this month, against the bills accounts. Bills already due are taken as paid,
+ * because the live balance already shows them, and so are any that match a bank payment or that you marked paid.
+ */
+export function billsLeft(data: BudgetData, day: Day): BillsLeft | null {
+  const accounts = ofKind(liveAccounts(data, day), 'bills');
+  if (!accounts.length) return null;
+  const ids = accounts.map((l) => l.account.id);
+  const month = monthOf(day);
+  const all = billsForMonth(data, month, day);
+  const due = all.filter((b) => b.due >= day && b.status !== 'paid' && data.settings.billsPaid?.[b.bill.id] !== month && !billPaymentMatch(data, b.bill, day, ids));
+  const known = accounts.filter((l) => l.cents !== null);
+  const balanceCents = known.length ? sum(known.map((l) => l.cents!)) : null;
+  const dueCents = sum(due.map((b) => b.bill.amountCents));
+  return { accounts, balanceCents, due, dueCents, cushionCents: balanceCents === null ? null : balanceCents - dueCents, paidCount: all.length - due.length };
+}
+
+/** What a month costs you: bills (yearly ones spread out) plus the monthly amounts of your spending accounts. */
+export function monthlyCost(data: BudgetData, day: Day): Cents {
+  const bills = sum(data.bills.filter((b) => b.active).map((b) => (b.frequency === 'yearly' ? Math.round(b.amountCents / 12) : b.amountCents)));
+  const spend = sum(ofKind(liveAccounts(data, day), 'spending').map((l) => l.meta.monthlyCents || 0));
+  return bills + spend;
+}
+
+export interface SavingsHealth { accounts: LiveAccount[]; cents: Cents; growthCents: Cents | null; since: Day | null; costCents: Cents; months: number | null }
+
+export function savingsHealth(data: BudgetData, day: Day): SavingsHealth | null {
+  const accounts = ofKind(liveAccounts(data, day), 'savings');
+  if (!accounts.length) return null;
+  const known = accounts.filter((l) => l.cents !== null);
+  const cents = sum(known.map((l) => l.cents!));
+  const monthStart = `${monthOf(day)}-01`;
+  const lastMonthEnd = addDays(monthStart, -1);
+  let growth: Cents | null = null;
+  let since: Day | null = null;
+  for (const l of known) {
+    // Compare with the end of last month, or with the first balance this month when that's all there is.
+    const before = latestCheckin(data, l.account.id, lastMonthEnd);
+    let base: Cents | null = null;
+    let from: Day | null = null;
+    if (before) { base = accountBalance(data, l.account.id, lastMonthEnd).cents; from = monthStart; }
+    else {
+      const first = data.checkins.filter((c) => c.accountId === l.account.id && c.date >= monthStart && c.date <= day).sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt))[0];
+      if (first) { base = first.bankCents; from = first.date; }
+    }
+    if (base === null) continue;
+    growth = (growth ?? 0) + (l.cents! - base);
+    if (from !== null && (since === null || from > since)) since = from;
+  }
+  const costCents = monthlyCost(data, day);
+  return { accounts, cents, growthCents: growth, since, costCents, months: costCents > 0 ? cents / costCents : null };
+}
+
+export interface LiveAfford { ok: boolean | null; answer: string; tradeoffs: string[] }
+
+/** Can I afford it, answered from the account's live balance. */
+export function affordLive(data: BudgetData, day: Day, amountCents: Cents, accountId: string): LiveAfford {
+  const ls = liveAccounts(data, day);
+  const l = ls.find((x) => x.account.id === accountId);
+  if (!l) return { ok: null, answer: 'Pick an account.', tradeoffs: [] };
+  const name = l.account.name;
+  if (l.cents === null) return { ok: null, answer: `${name} isn't linked yet, so I can't see what's in it.`, tradeoffs: [] };
+  const after = l.cents - amountCents;
+  const days = daysToGo(day);
+  const tradeoffs: string[] = [];
+  if (after >= 0) {
+    if (l.meta.kind === 'spending') {
+      return { ok: true, answer: `Yes. ${name} drops to ${fmt(after)}, about ${fmtExact(divCents(after, days))} a day for the ${days} days left.`, tradeoffs };
+    }
+    if (l.meta.kind === 'savings') {
+      const s = savingsHealth(data, day);
+      const months = s && s.costCents > 0 ? (s.cents - amountCents) / s.costCents : null;
+      return { ok: true, answer: `Yes. ${name} drops to ${fmt(after)}${months !== null ? `, which still covers about ${monthsText(months)} of costs` : ''}.`, tradeoffs };
+    }
+    return { ok: true, answer: `Yes. ${name} has ${fmt(l.cents)}, leaving ${fmt(after)}.`, tradeoffs };
+  }
+  const short = -after;
+  const answer = `Not from ${name} right now. It holds ${fmt(Math.max(l.cents, 0))}, so you'd be ${fmt(short)} short.`;
+  if (l.meta.kind === 'spending' && l.meta.monthlyCents > 0) {
+    const next = addMonths(monthOf(day), 1);
+    tradeoffs.push(`Wait ${days} ${days === 1 ? 'day' : 'days'} until ${monthName(next)} 1, when ${name} gets ${fmt(l.meta.monthlyCents)}.`);
+  }
+  for (const o of ls) {
+    if (o.account.id === accountId || o.cents === null || (o.meta.kind !== 'spending' && o.meta.kind !== 'savings')) continue;
+    if (o.cents >= short) tradeoffs.push(`Cover the ${fmt(short)} from ${o.account.name}, which leaves ${fmt(o.cents - short)} there.`);
+  }
+  return { ok: false, answer, tradeoffs: tradeoffs.slice(0, 3) };
+}
+
+export function monthsText(m: number): string {
+  if (m < 1) return `${Math.max(1, Math.round(m * 4))} ${Math.round(m * 4) === 1 ? 'week' : 'weeks'}`;
+  const r = Math.round(m * 2) / 2;
+  return `${r % 1 ? r.toFixed(1) : r} ${r === 1 ? 'month' : 'months'}`;
+}
+
+/** One sentence on how things stand, built from what you have. */
+export function healthLine(data: BudgetData, day: Day): string {
+  const parts: string[] = [];
+  const b = billsLeft(data, day);
+  const r = todaysRoom(data, day);
+  const s = savingsHealth(data, day);
+  if (b && b.cushionCents !== null) parts.push(b.due.length === 0 ? 'Every bill this month is behind you' : b.cushionCents >= 0 ? 'Bills are covered' : `Bills are ${fmt(-b.cushionCents)} short`);
+  if (r && r.counted.length) parts.push(`you have ${fmtExact(r.perDayCents)} a day to spend`);
+  if (s && s.months !== null) parts.push(`savings covers about ${monthsText(s.months)}`);
+  if (!parts.length) return 'Link an account to see how things stand.';
+  const first = parts[0][0].toUpperCase() + parts[0].slice(1);
+  if (parts.length === 1) return `${first}.`;
+  return `${[first, ...parts.slice(1, -1)].join(', ')}${parts.length > 2 ? ',' : ''} and ${parts[parts.length - 1]}.`;
+}
+
+export interface WishLook { wish: Wish; due: boolean; afford: LiveAfford; account?: Account }
+
+export function wishLooks(data: BudgetData, day: Day): WishLook[] {
+  return (data.settings.wishes ?? []).map((w) => ({
+    wish: w, due: w.checkOn <= day, afford: affordLive(data, day, w.priceCents, w.accountId), account: data.accounts.find((a) => a.id === w.accountId),
+  })).sort((a, b) => a.wish.checkOn.localeCompare(b.wish.checkOn));
+}
+
+// ---------- The tile grid ----------
+
+export const COLS = 12;
+
+export interface TileSpec { i: string; w: number; h: number; minW: number; minH: number }
+
+/** Which tiles exist, given your accounts, with their default and smallest sizes. */
+export function tileSpecs(data: BudgetData, day: Day): TileSpec[] {
+  const ls = liveAccounts(data, day);
+  const out: TileSpec[] = [];
+  if (ofKind(ls, 'spending').length) out.push({ i: 'room', w: 4, h: 7, minW: 2, minH: 3 });
+  for (const l of ls) out.push({ i: `acct:${l.account.id}`, w: 2, h: 3, minW: 2, minH: 2 });
+  if (ofKind(ls, 'bills').length) out.push({ i: 'bills', w: 4, h: 4, minW: 2, minH: 2 });
+  if (ofKind(ls, 'savings').length) out.push({ i: 'savings', w: 4, h: 4, minW: 2, minH: 2 });
+  if (ls.some((l) => l.meta.kind === 'spending' || l.meta.kind === 'savings')) out.push({ i: 'afford', w: 6, h: 5, minW: 3, minH: 3 });
+  if (data.settings.features.wishlist) out.push({ i: 'wish', w: 3, h: 5, minW: 2, minH: 3 });
+  out.push({ i: 'sync', w: 3, h: 5, minW: 2, minH: 2 });
+  return out;
+}
+
+export function collides(a: TilePlace, b: TilePlace): boolean {
+  return a.i !== b.i && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+/** The first free spot, top to bottom and left to right. */
+export function firstFit(placed: TilePlace[], i: string, w: number, h: number): TilePlace {
+  for (let y = 0; ; y++) {
+    for (let x = 0; x + w <= COLS; x++) {
+      const p = { i, x, y, w, h };
+      if (!placed.some((q) => collides(p, q))) return p;
+    }
+  }
+}
+
+/** Pushes tiles out of each other's way and floats them up, keeping the one you hold where you put it. */
+export function settle(items: TilePlace[], heldId?: string): TilePlace[] {
+  const held = items.find((t) => t.i === heldId);
+  const rest = items.filter((t) => t.i !== heldId).sort((a, b) => a.y - b.y || a.x - b.x);
+  const placed: TilePlace[] = held ? [{ ...held }] : [];
+  for (const t of rest) {
+    const p = { ...t, x: Math.max(0, Math.min(t.x, COLS - t.w)) };
+    while (placed.some((q) => collides(p, q))) p.y++;
+    while (p.y > 0 && !placed.some((q) => collides({ ...p, y: p.y - 1 }, q))) p.y--;
+    placed.push(p);
+  }
+  if (held) {
+    const f = placed[0];
+    while (f.y > 0 && !placed.some((q) => q !== f && collides({ ...f, y: f.y - 1 }, q))) f.y--;
+  }
+  return placed;
+}
+
+/** Your saved layout for the tiles that exist now. New tiles find a free spot and removed ones drop out. */
+export function layoutFor(specs: TileSpec[], saved: TilePlace[]): TilePlace[] {
+  const placed: TilePlace[] = [];
+  for (const s of saved) {
+    const spec = specs.find((x) => x.i === s.i);
+    if (spec) placed.push({ ...s, w: Math.max(spec.minW, Math.min(s.w, COLS)), h: Math.max(spec.minH, s.h) });
+  }
+  const settled = settle(placed);
+  for (const s of specs) if (!settled.some((p) => p.i === s.i)) settled.push(firstFit(settled, s.i, s.w, s.h));
+  return settled;
+}
+
+export function defaultLayout(specs: TileSpec[]): TilePlace[] {
+  return layoutFor(specs, []);
+}

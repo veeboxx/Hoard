@@ -1,6 +1,6 @@
 //! The macOS Keychain, through the keyring crate. Values never travel back to the web view.
 
-const SERVICE: &str = "local.hoard.app";
+const SERVICE: &str = "local.clack.dashboard";
 const ALLOWED: [&str; 4] = ["anthropic_api_key", "openai_api_key", "plaid_client_id", "plaid_secret"];
 
 fn entry(name: &str) -> Result<keyring::Entry, String> {

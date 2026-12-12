@@ -178,7 +178,7 @@ function ThemePreview({ t }: { t: ThemeInfo }) {
   );
 }
 
-function SecretField({ name, label }: { name: SecretName; label: string }) {
+export function SecretField({ name, label }: { name: SecretName; label: string }) {
   const [has, setHas] = useState(false);
   const [val, setVal] = useState('');
   useEffect(() => { hasSecret(name).then(setHas); }, [name]);

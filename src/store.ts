@@ -13,7 +13,7 @@ import { guessCategory } from './csv';
 import { type Day, monthOf } from './core/dates';
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-export const DB_NAME = 'hoard.db';
+export const DB_NAME = 'clack.db';
 
 interface Adapter {
   loadAll(): Promise<BudgetData>;
@@ -62,7 +62,7 @@ class SqliteAdapter implements Adapter {
 }
 
 class LocalAdapter implements Adapter {
-  private key = 'hoard-dev-data';
+  private key = 'clack-dev-data';
   private data: BudgetData = EMPTY;
   async loadAll() {
     try {

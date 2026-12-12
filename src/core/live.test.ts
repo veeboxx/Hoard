@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import { affordLive, billsLeft, collides, daysToGo, defaultLayout, guessKind, healthLine, layoutFor, savingsHealth, settle, tileSpecs, todaysRoom } from './live';
+import { DEFAULT_SETTINGS, type Account, type BudgetData, type Checkin } from './types';
+
+const DAY = '2026-12-11';
+
+function acct(id: string, name: string, role: Account['role'], sort: number, linked = true): Account {
+  return { id, name, role, toleranceCents: 500, sort, plaidAccountId: linked ? `p_${id}` : null, plaidItemId: linked ? 'item' : null };
+}
+function bal(accountId: string, date: string, cents: number): Checkin {
+  return { id: `c_${accountId}_${date}`, accountId, date, bankCents: cents, createdAt: `${date}T08:00:00Z`, auto: true } as Checkin;
+}
+function data(): BudgetData {
+  return {
+    accounts: [acct('main', 'Main checking', 'main', 0), acct('living', 'Living', 'living', 1), acct('fun', 'Fun', 'fun', 2), acct('sav', 'Savings', 'savings', 3)],
+    plans: [{ month: '2026-01', incomeCents: 500000, livingCents: 80000, funCents: 50000, savingsCents: 0, bufferCents: 0 }],
+    bills: [
+      { id: 'b1', name: 'Mortgage', amountCents: 185000, isEstimate: false, dueDay: 1, frequency: 'monthly', accountId: 'main', active: true },
+      { id: 'b2', name: 'Electric', amountCents: 14200, isEstimate: true, dueDay: 15, frequency: 'monthly', accountId: 'main', active: true },
+      { id: 'b3', name: 'Internet', amountCents: 7000, isEstimate: false, dueDay: 18, frequency: 'monthly', accountId: 'main', active: true },
+    ],
+    transactions: [],
+    checkins: [bal('main', DAY, 40571), bal('living', DAY, 42000), bal('fun', DAY, 3012), bal('sav', '2026-11-30', 1350000), bal('sav', DAY, 1400255)],
+    goals: [], closes: [], settings: { ...DEFAULT_SETTINGS },
+  };
+}
+
+describe('Clack dashboard math', () => {
+  it('guesses what an account is for', () => {
+    expect(guessKind('Ally High Yield Savings')).toBe('savings');
+    expect(guessKind('Fun money')).toBe('spending');
+    expect(guessKind('Everyday checking', 'main')).toBe('spending');
+    expect(guessKind('Main checking')).toBe('bills');
+    expect(guessKind('Roth IRA')).toBe('show');
+  });
+
+  it('spreads the spending balances over the days left, today included', () => {
+    expect(daysToGo(DAY)).toBe(21);
+    const r = todaysRoom(data(), DAY)!;
+    expect(r.totalCents).toBe(45012);
+    expect(r.perDayCents).toBe(Math.floor(45012 / 21));
+  });
+
+  it('only uses the accounts you have', () => {
+    const d = data();
+    d.accounts = d.accounts.filter((a) => a.id !== 'fun');
+    expect(todaysRoom(d, DAY)!.counted.map((l) => l.account.id)).toEqual(['living']);
+    const ids = tileSpecs(d, DAY).map((t) => t.i);
+    expect(ids).not.toContain('acct:fun');
+    d.accounts = d.accounts.filter((a) => a.id !== 'living');
+    expect(todaysRoom(d, DAY)).toBeNull();
+    expect(tileSpecs(d, DAY).map((t) => t.i)).not.toContain('room');
+  });
+
+  it('leaves an unlinked account out of the room and says so', () => {
+    const d = data();
+    d.accounts[1] = { ...d.accounts[1], plaidAccountId: null };
+    d.checkins = d.checkins.filter((c) => c.accountId !== 'living');
+    const r = todaysRoom(d, DAY)!;
+    expect(r.missing.map((l) => l.account.id)).toEqual(['living']);
+    expect(r.totalCents).toBe(3012);
+  });
+
+  it('counts only bills still to come and takes matched payments as paid', () => {
+    const d = data();
+    let b = billsLeft(d, DAY)!;
+    expect(b.due.map((x) => x.bill.id)).toEqual(['b2', 'b3']);
+    expect(b.cushionCents).toBe(40571 - 21200);
+    d.transactions.push({ id: 't1', accountId: 'main', date: '2026-12-10', amountCents: -7000, description: 'COMCAST INTERNET', category: 'Bills', kind: 'expense', source: 'plaid', pending: false, estimated: false, createdAt: '2026-12-10T09:00:00Z' } as BudgetData['transactions'][number]);
+    d.settings = { ...d.settings, billsPaid: { b2: '2026-12' } };
+    b = billsLeft(d, DAY)!;
+    expect(b.due).toEqual([]);
+    expect(b.cushionCents).toBe(40571);
+  });
+
+  it('shows savings growth and months covered', () => {
+    const s = savingsHealth(data(), DAY)!;
+    expect(s.growthCents).toBe(1400255 - 1350000);
+    expect(s.costCents).toBe(185000 + 14200 + 7000 + 80000 + 50000);
+    expect(s.months).toBeCloseTo(1400255 / 336200, 3);
+  });
+
+  it('answers can I afford it from live balances', () => {
+    const no = affordLive(data(), DAY, 9900, 'fun');
+    expect(no.ok).toBe(false);
+    expect(no.answer).toContain('$69 short');
+    expect(no.tradeoffs.some((t) => t.includes('Living'))).toBe(true);
+    expect(affordLive(data(), DAY, 2000, 'living').ok).toBe(true);
+  });
+
+  it('writes one line on how things stand', () => {
+    expect(healthLine(data(), DAY)).toMatch(/^Bills are covered, you have \$21\.43 a day to spend, and savings covers about 4 months\.$/);
+  });
+});
+
+describe('tile grid', () => {
+  it('lays out the default tiles without overlaps', () => {
+    const l = defaultLayout(tileSpecs(data(), DAY));
+    for (const a of l) for (const b of l) expect(collides(a, b)).toBe(false);
+    expect(l.find((t) => t.i === 'room')).toMatchObject({ x: 0, y: 0 });
+  });
+
+  it('moves others out of the way of the tile you hold', () => {
+    const l = settle([{ i: 'a', x: 0, y: 0, w: 4, h: 2 }, { i: 'b', x: 0, y: 2, w: 4, h: 2 }, { i: 'c', x: 0, y: 0, w: 4, h: 2 }], 'c');
+    for (const a of l) for (const b of l) expect(collides(a, b)).toBe(false);
+    expect(l.find((t) => t.i === 'c')!.y).toBe(0);
+  });
+
+  it('keeps your layout and finds room for new tiles', () => {
+    const specs = tileSpecs(data(), DAY);
+    const saved = [{ i: 'sync', x: 0, y: 0, w: 12, h: 2 }, { i: 'gone', x: 0, y: 2, w: 3, h: 3 }];
+    const l = layoutFor(specs, saved);
+    expect(l.find((t) => t.i === 'sync')).toMatchObject({ x: 0, y: 0, w: 12 });
+    expect(l.some((t) => t.i === 'gone')).toBe(false);
+    expect(l.length).toBe(specs.length);
+  });
+});
