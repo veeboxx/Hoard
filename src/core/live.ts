@@ -1,9 +1,9 @@
 // Clack: the dashboard math. Every number starts from the live bank balance of an account,
 // not from a plan or a running total, so there is nothing to reconcile or close out.
 
-import { accountBalance, billsForMonth, latestCheckin, planFor, type BillDue } from './budget';
+import { accountBalance, billsForMonth, latestCheckin, type BillDue } from './budget';
 import { type Cents, divCents, fmt, fmtExact, sum } from './money';
-import { type Day, addDays, addMonths, daysInMonth, monthName, monthOf, parts, today } from './dates';
+import { type Day, addDays, addMonths, daysBetween, daysInMonth, monthOf, parts, shortDay, today } from './dates';
 import type { Account, AccountKind, AccountMeta, Bill, BudgetData, TilePlace, Wish } from './types';
 
 export const PALETTE = ['#3d6fe0', '#e2662b', '#2a9d62', '#8a5cf0', '#d8468c', '#0f9aa6', '#c99a14', '#6b7280'];
@@ -31,10 +31,55 @@ const ROLE_COLOR: Record<Account['role'], string> = { main: '#6b7280', living: '
 export function metaFor(data: BudgetData, a: Account, day: Day = today()): AccountMeta {
   const saved = data.settings.accountMeta?.[a.id];
   if (saved) return saved;
-  const kind = guessKind(a.name, a.role);
-  const plan = planFor(data, monthOf(day));
-  const monthlyCents = a.role === 'living' ? plan.livingCents : a.role === 'fun' ? plan.funCents : 0;
-  return { kind, color: ROLE_COLOR[a.role] ?? PALETTE[a.sort % PALETTE.length], monthlyCents };
+  void day;
+  return { kind: guessKind(a.name, a.role), color: ROLE_COLOR[a.role] ?? PALETTE[a.sort % PALETTE.length] };
+}
+
+/** The balance at the end of a day: real from the first known balance on, rebuilt from transactions before it. */
+export function balanceOn(data: BudgetData, accountId: string, d: Day): { cents: Cents; estimated: boolean } | null {
+  const cks = data.checkins.filter((c) => c.accountId === accountId);
+  if (!cks.length) return null;
+  const firstDay = cks.reduce((a, c) => (c.date < a ? c.date : a), cks[0].date);
+  if (d >= firstDay) return { cents: accountBalance(data, accountId, d).cents, estimated: false };
+  const firstCents = accountBalance(data, accountId, firstDay).cents;
+  const between = data.transactions.filter((t) => t.accountId === accountId && t.kind !== 'adjustment' && t.date > d && t.date <= firstDay);
+  return { cents: firstCents - sum(between.map((t) => t.amountCents)), estimated: true };
+}
+
+/**
+ * When money comes into a spending account. There is no amount to set: the balance is the budget.
+ * A refill is a day when a good share of money came in. The next one is guessed from the usual gap between them,
+ * or the first of next month until there are two to go by. The balance right after the last refill is the starting point
+ * for "how much is used".
+ */
+export interface Refill { last: Day | null; lastCents: Cents | null; next: Day; days: number; startCents: Cents | null; learned: boolean }
+
+export function refillFor(data: BudgetData, accountId: string, day: Day): Refill {
+  const byDay = new Map<Day, Cents>();
+  const since = addDays(day, -180);
+  for (const t of data.transactions) {
+    if (t.accountId !== accountId || t.amountCents <= 0 || t.kind === 'adjustment' || t.date > day || t.date <= since) continue;
+    byDay.set(t.date, (byDay.get(t.date) ?? 0) + t.amountCents);
+  }
+  const biggest = Math.max(0, ...byDay.values());
+  const dates = [...byDay.entries()].filter(([, c]) => c >= Math.max(2000, biggest * 0.3)).map(([d]) => d).sort();
+  const last = dates.length ? dates[dates.length - 1] : null;
+  let next = `${addMonths(monthOf(day), 1)}-01`;
+  let learned = false;
+  if (dates.length >= 2) {
+    const gaps = dates.slice(1).map((d, k) => daysBetween(dates[k], d)).sort((a, b) => a - b);
+    const gap = gaps[Math.floor(gaps.length / 2)];
+    if (gap >= 5 && gap <= 40) {
+      next = addDays(last!, gap);
+      while (next <= day) next = addDays(next, gap);
+      learned = true;
+    }
+  }
+  const start = last ? balanceOn(data, accountId, last) : null;
+  return {
+    last, lastCents: last ? byDay.get(last)! : null, next, days: Math.max(1, daysBetween(day, next)),
+    startCents: start && start.cents > 0 ? start.cents : null, learned,
+  };
 }
 
 export interface LiveAccount {
@@ -45,14 +90,17 @@ export interface LiveAccount {
   cents: Cents | null;
   /** The day that balance comes from. */
   asOf: Day | null;
+  /** Spending accounts only: when money last came in and when it should come next. */
+  refill: Refill | null;
 }
 
 export function liveAccount(data: BudgetData, a: Account, day: Day): LiveAccount {
   const meta = metaFor(data, a, day);
   const linked = !!a.plaidAccountId;
   const c = latestCheckin(data, a.id, day);
-  if (!linked && !c) return { account: a, meta, linked, cents: null, asOf: null };
-  return { account: a, meta, linked, cents: accountBalance(data, a.id, day).cents, asOf: c?.date ?? null };
+  const refill = meta.kind === 'spending' ? refillFor(data, a.id, day) : null;
+  if (!linked && !c) return { account: a, meta, linked, cents: null, asOf: null, refill };
+  return { account: a, meta, linked, cents: accountBalance(data, a.id, day).cents, asOf: c?.date ?? null, refill };
 }
 
 /** Every account that shows on the dashboard, in your order. */
@@ -67,16 +115,35 @@ export function daysToGo(day: Day): number {
   return daysInMonth(monthOf(day)) - parts(day).d + 1;
 }
 
-export interface Room { perDayCents: Cents; totalCents: Cents; days: number; counted: LiveAccount[]; missing: LiveAccount[] }
+export interface Room {
+  perDayCents: Cents; totalCents: Cents;
+  /** Days until the soonest refill, today included. */
+  days: number; next: Day;
+  /** What the spending accounts held right after their last refills, when every one of them is known. */
+  startCents: Cents | null;
+  counted: LiveAccount[]; missing: LiveAccount[];
+}
 
-/** What you can spend each day: the spending accounts' balances spread over the days left. */
+/** What you can spend each day: each spending account's balance spread over the days until it's refilled. */
 export function todaysRoom(data: BudgetData, day: Day): Room | null {
   const spending = ofKind(liveAccounts(data, day), 'spending');
   if (!spending.length) return null;
   const counted = spending.filter((l) => l.cents !== null);
   const totalCents = sum(counted.map((l) => Math.max(l.cents!, 0)));
-  const days = daysToGo(day);
-  return { perDayCents: divCents(totalCents, days), totalCents, days, counted, missing: spending.filter((l) => l.cents === null) };
+  const perDayCents = sum(counted.map((l) => divCents(Math.max(l.cents!, 0), l.refill?.days ?? daysToGo(day))));
+  const soonest = counted.map((l) => l.refill!).filter(Boolean).sort((a, b) => a.next.localeCompare(b.next))[0];
+  const starts = counted.map((l) => l.refill?.startCents ?? null);
+  const startCents = counted.length && starts.every((c) => c !== null) ? sum(starts as Cents[]) : null;
+  return {
+    perDayCents, totalCents, days: soonest?.days ?? daysToGo(day), next: soonest?.next ?? `${addMonths(monthOf(day), 1)}-01`,
+    startCents, counted, missing: spending.filter((l) => l.cents === null),
+  };
+}
+
+/** How far through the stretch between refills you are, 0 to 1, for the even-pace marker. */
+export function stretchLeft(r: Refill | null, day: Day): number {
+  if (r?.last) { const span = daysBetween(r.last, r.next); return span > 0 ? Math.min(1, daysBetween(day, r.next) / span) : 0; }
+  return daysToGo(day) / daysInMonth(monthOf(day));
 }
 
 const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
@@ -115,11 +182,16 @@ export function billsLeft(data: BudgetData, day: Day): BillsLeft | null {
   return { accounts, balanceCents, due, dueCents, cushionCents: balanceCents === null ? null : balanceCents - dueCents, paidCount: all.length - due.length };
 }
 
-/** What a month costs you: bills (yearly ones spread out) plus the monthly amounts of your spending accounts. */
+/** What a month costs you: bills (yearly ones spread out) plus what usually leaves your spending accounts in a month. */
 export function monthlyCost(data: BudgetData, day: Day): Cents {
   const bills = sum(data.bills.filter((b) => b.active).map((b) => (b.frequency === 'yearly' ? Math.round(b.amountCents / 12) : b.amountCents)));
-  const spend = sum(ofKind(liveAccounts(data, day), 'spending').map((l) => l.meta.monthlyCents || 0));
-  return bills + spend;
+  const ids = new Set(ofKind(liveAccounts(data, day), 'spending').map((l) => l.account.id));
+  const from = addDays(day, -90);
+  const out = data.transactions.filter((t) => ids.has(t.accountId) && t.amountCents < 0 && t.kind !== 'adjustment' && t.kind !== 'transfer' && t.date > from && t.date <= day);
+  if (!out.length) return bills;
+  const earliest = out.reduce((a, t) => (t.date < a ? t.date : a), out[0].date);
+  const span = Math.max(14, Math.min(90, daysBetween(earliest, day) + 1));
+  return bills + Math.round((-sum(out.map((t) => t.amountCents)) / span) * 30.4);
 }
 
 export interface SavingsHealth { accounts: LiveAccount[]; cents: Cents; growthCents: Cents | null; since: Day | null; costCents: Cents; months: number | null }
@@ -161,11 +233,11 @@ export function affordLive(data: BudgetData, day: Day, amountCents: Cents, accou
   const name = l.account.name;
   if (l.cents === null) return { ok: null, answer: `${name} isn't linked yet, so I can't see what's in it.`, tradeoffs: [] };
   const after = l.cents - amountCents;
-  const days = daysToGo(day);
+  const days = l.refill?.days ?? daysToGo(day);
   const tradeoffs: string[] = [];
   if (after >= 0) {
     if (l.meta.kind === 'spending') {
-      return { ok: true, answer: `Yes. ${name} drops to ${fmt(after)}, about ${fmtExact(divCents(after, days))} a day for the ${days} days left.`, tradeoffs };
+      return { ok: true, answer: `Yes. ${name} drops to ${fmt(after)}, about ${fmtExact(divCents(after, days))} a day until ${shortDay(l.refill?.next ?? addDays(day, days))}.`, tradeoffs };
     }
     if (l.meta.kind === 'savings') {
       const s = savingsHealth(data, day);
@@ -176,9 +248,8 @@ export function affordLive(data: BudgetData, day: Day, amountCents: Cents, accou
   }
   const short = -after;
   const answer = `Not from ${name} right now. It holds ${fmt(Math.max(l.cents, 0))}, so you'd be ${fmt(short)} short.`;
-  if (l.meta.kind === 'spending' && l.meta.monthlyCents > 0) {
-    const next = addMonths(monthOf(day), 1);
-    tradeoffs.push(`Wait ${days} ${days === 1 ? 'day' : 'days'} until ${monthName(next)} 1, when ${name} gets ${fmt(l.meta.monthlyCents)}.`);
+  if (l.refill?.lastCents && l.refill.learned) {
+    tradeoffs.push(`Wait ${days} ${days === 1 ? 'day' : 'days'} until about ${shortDay(l.refill.next)}, when ${name} usually gets ${fmt(l.refill.lastCents)}.`);
   }
   for (const o of ls) {
     if (o.account.id === accountId || o.cents === null || (o.meta.kind !== 'spending' && o.meta.kind !== 'savings')) continue;

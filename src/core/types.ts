@@ -178,7 +178,8 @@ export interface Settings {
 
 /** Clack account kinds. Spending counts toward Today's room, Bills is checked against bills due, Savings gets growth and months covered. */
 export type AccountKind = 'spending' | 'bills' | 'savings' | 'show' | 'hide';
-export interface AccountMeta { kind: AccountKind; color: string; monthlyCents: Cents }
+/** monthlyCents is no longer used: in Clack the balance is the budget. Kept so older saved settings still load. */
+export interface AccountMeta { kind: AccountKind; color: string; monthlyCents?: Cents }
 export interface Wish { id: string; name: string; priceCents: Cents; accountId: string; addedOn: Day; checkOn: Day }
 export type TileDisplay = 'number' | 'ring' | 'bar' | 'line';
 export type TileFont = 'clean' | 'round' | 'serif' | 'mono';

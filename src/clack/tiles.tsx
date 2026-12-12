@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { type Cents, fmt } from '../core/money';
-import { type Day, addDays, daysInMonth, monthOf, shortDay } from '../core/dates';
+import { type Day, addDays, monthOf, shortDay } from '../core/dates';
 import { newId } from '../core/ops';
 import {
-  KIND_LABEL, affordLive, balanceSeries, billsLeft, daysToGo, liveAccounts, monthsText, savingsHealth, seriesTotal, todaysRoom, wishLooks,
+  KIND_LABEL, affordLive, balanceSeries, billsLeft, liveAccounts, stretchLeft, monthsText, savingsHealth, seriesTotal, todaysRoom, wishLooks,
   type BalancePoint, type LiveAccount,
 } from '../core/live';
 import type { BudgetData, TileDisplay, TileFont, TileStyle } from '../core/types';
@@ -85,25 +85,25 @@ const Empty = ({ children }: { children: ReactNode }) => <div className="tile-em
 function Room({ data, size, display }: { data: BudgetData; size: TileSize; display: TileDisplay }) {
   const { day } = useClack();
   const r = todaysRoom(data, day)!;
-  const left = daysToGo(day) / daysInMonth(monthOf(day));
   const ids = r.counted.map((l) => l.account.id);
   const line = useMemo(() => (display === 'line' ? seriesTotal(data, ids, day, span(size)) : []), [display, data, ids.join(), day, size]);
   if (!r.counted.length) return <Empty>{r.missing.map((l) => l.account.name).join(' and ')} {r.missing.length === 1 ? "isn't" : "aren't"} linked yet. Link it or enter a balance to see your room.</Empty>;
-  const monthly = r.counted.reduce((a, l) => a + (l.meta.monthlyCents || 0), 0);
+  const start = r.startCents;
   const color = r.counted[0].meta.color;
   const head = (
     <>
       <div className="hero-num"><Money cents={r.perDayCents} exact /></div>
-      <div className="sub">a day for the {r.days} {r.days === 1 ? 'day' : 'days'} left</div>
+      <div className="sub">a day until money comes in around {shortDay(r.next)}</div>
     </>
   );
-  const total = size !== 's' && <div className="room-total"><Money cents={r.totalCents} /> to spend this month across {r.counted.map((l) => l.account.name).join(' and ')}</div>;
-  if (display === 'ring' && monthly > 0) {
+  const total = size !== 's' && <div className="room-total"><Money cents={r.totalCents} /> left across {r.counted.map((l) => l.account.name).join(' and ')}</div>;
+  if (display === 'ring' && start) {
+    const used = Math.min(1, Math.max(0, 1 - r.totalCents / start));
     return (
       <div className="room ring-layout">
-        <Ring share={1 - r.totalCents / monthly} color={color}><Money cents={r.perDayCents} exact className="ring-num" /><span className="ring-cap">a day</span></Ring>
+        <Ring share={used} color={color}><Money cents={r.perDayCents} exact className="ring-num" /><span className="ring-cap">a day</span></Ring>
         <div className="ring-side">
-          <div className="sub">{Math.round((1 - r.totalCents / monthly) * 100)}% of this month's spending money is spent, with {r.days} {r.days === 1 ? 'day' : 'days'} left.</div>
+          <div className="sub">{Math.round(used * 100)}% of what came in last time is spent, and more should come in around {shortDay(r.next)}.</div>
           {total}
         </div>
       </div>
@@ -119,7 +119,7 @@ function Room({ data, size, display }: { data: BudgetData; size: TileSize; displ
           {r.counted.map((l) => (
             <div className="room-row" key={l.account.id}>
               <div className="row"><Dot color={l.meta.color} /><span className="nm">{l.account.name}</span><span className="spacer" /><Money cents={l.cents!} /></div>
-              {l.meta.monthlyCents > 0 && <Meter share={l.cents! / l.meta.monthlyCents} pace={left} color={l.meta.color} />}
+              {l.refill?.startCents ? <Meter share={l.cents! / l.refill.startCents} pace={stretchLeft(l.refill, day)} color={l.meta.color} /> : null}
             </div>
           ))}
           {r.missing.length > 0 && <div className="faint small">{r.missing.map((l) => l.account.name).join(' and ')} not counted: no balance yet.</div>}
@@ -158,10 +158,10 @@ function Account({ data, l, size, display }: { data: BudgetData; l: LiveAccount;
       </div>
     );
   }
-  const monthly = l.meta.kind === 'spending' && l.meta.monthlyCents > 0 ? l.meta.monthlyCents : 0;
+  const monthly = l.refill?.startCents ?? 0;
   const sub = (
     <div className="sub">
-      {monthly ? `of ${fmt(monthly)} this month` : KIND_LABEL[l.meta.kind]}
+      {monthly && l.refill?.last ? `left of ${fmt(monthly)} from ${shortDay(l.refill.last)}` : KIND_LABEL[l.meta.kind]}
       {size !== 's' && <> · {l.linked ? 'linked' : <button className="link" onClick={() => setEditing(true)}>{l.asOf ? `entered ${shortDay(l.asOf)}` : 'update'}</button>}</>}
     </div>
   );
@@ -173,7 +173,7 @@ function Account({ data, l, size, display }: { data: BudgetData; l: LiveAccount;
       </div>
     );
   }
-  const left = daysToGo(day) / daysInMonth(monthOf(day));
+  const left = stretchLeft(l.refill, day);
   return (
     <div className="acct-tile">
       <div className="big-num"><Money cents={l.cents} /></div>
@@ -403,7 +403,7 @@ export function displaysFor(id: string, data: BudgetData, day: Day): TileDisplay
   if (id === 'bills') return ['number', 'ring', 'bar'];
   if (id.startsWith('acct:')) {
     const l = liveAccounts(data, day).find((x) => x.account.id === id.slice(5));
-    return l && l.meta.kind === 'spending' && l.meta.monthlyCents > 0 ? ['line', 'number', 'ring', 'bar'] : ['line', 'number'];
+    return l && l.meta.kind === 'spending' && l.refill?.startCents ? ['number', 'line', 'ring', 'bar'] : ['number', 'line'];
   }
   return [];
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { affordLive, billsLeft, collides, daysToGo, defaultLayout, guessKind, healthLine, layoutFor, savingsHealth, settle, tileSpecs, todaysRoom } from './live';
+import { affordLive, billsLeft, refillFor, monthlyCost, collides, daysToGo, defaultLayout, guessKind, healthLine, layoutFor, savingsHealth, settle, tileSpecs, todaysRoom } from './live';
 import { DEFAULT_SETTINGS, type Account, type BudgetData, type Checkin } from './types';
 
 const DAY = '2026-12-11';
@@ -76,8 +76,9 @@ describe('Clack dashboard math', () => {
   it('shows savings growth and months covered', () => {
     const s = savingsHealth(data(), DAY)!;
     expect(s.growthCents).toBe(1400255 - 1350000);
-    expect(s.costCents).toBe(185000 + 14200 + 7000 + 80000 + 50000);
-    expect(s.months).toBeCloseTo(1400255 / 336200, 3);
+    // No amounts to set: with no spending history yet, a month costs just the bills.
+    expect(s.costCents).toBe(185000 + 14200 + 7000);
+    expect(s.months).toBeCloseTo(1400255 / 206200, 3);
   });
 
   it('answers can I afford it from live balances', () => {
@@ -89,7 +90,7 @@ describe('Clack dashboard math', () => {
   });
 
   it('writes one line on how things stand', () => {
-    expect(healthLine(data(), DAY)).toMatch(/^Bills are covered, you have \$21\.43 a day to spend, and savings covers about 4 months\.$/);
+    expect(healthLine(data(), DAY)).toMatch(/^Bills are covered, you have \$21\.43 a day to spend, and savings covers about 7 months\.$/);
   });
 });
 
@@ -136,5 +137,30 @@ describe('balance over time', () => {
     expect(s.find((p) => p.day === '2026-12-10')).toMatchObject({ cents: 50000, estimated: false });
     expect(s[s.length - 1]).toMatchObject({ day: '2026-12-12', cents: 49000, estimated: false });
     expect(seriesTotal(d, [id, id], '2026-12-12', 3).map((p) => p.cents)).toEqual([100000, 98000, 98000]);
+  });
+
+  it('learns refills from deposits and uses the balance as the budget', () => {
+    const d = data();
+    const tx = (id: string, date: string, amountCents: number, kind: 'income' | 'expense' | 'transfer' = 'expense') =>
+      ({ id, accountId: 'living', date, amountCents, kind, description: id, stashId: null, billId: null }) as unknown as BudgetData['transactions'][number];
+    d.transactions = [
+      tx('in1', '2026-11-13', 60000, 'transfer'), tx('g1', '2026-11-20', -9000),
+      tx('in2', '2026-11-27', 60000, 'transfer'), tx('g2', '2026-12-03', -12000), tx('g3', '2026-12-09', -6000),
+    ];
+    d.checkins = d.checkins.filter((c) => c.accountId !== 'living');
+    d.checkins.push(bal('living', '2026-12-01', 51000));
+    const r = refillFor(d, 'living', DAY);
+    expect(r).toMatchObject({ last: '2026-11-27', next: '2026-12-25', days: 14, learned: true, lastCents: 60000 });
+    // Balance right after the refill, rebuilt back from the Dec 1 balance.
+    expect(r.startCents).toBe(51000);
+    const room = todaysRoom(d, DAY)!;
+    const living = room.counted.find((l) => l.account.id === 'living')!;
+    expect(living.cents).toBe(51000 - 12000 - 6000);
+    // Fun has no deposits, so it falls back to month end.
+    expect(room.next).toBe('2026-12-25');
+    expect(room.perDayCents).toBe(Math.floor(33000 / 14) + Math.floor(3012 / 21));
+    expect(monthlyCost(d, DAY)).toBeGreaterThan(206200);
+    const wait = affordLive(d, DAY, 40000, 'living');
+    expect(wait.tradeoffs[0]).toContain('Dec 25');
   });
 });

@@ -14,7 +14,7 @@ import { useClack, type SettingsTab } from './ctx';
 
 const KINDS: AccountKind[] = ['spending', 'bills', 'savings', 'show', 'hide'];
 const KIND_HINT: Record<AccountKind, string> = {
-  spending: 'Counts toward today\'s room.',
+  spending: 'Its balance is what you have to spend, spread over the days until money comes in.',
   bills: 'Bills are paid from here.',
   savings: 'Counts toward months covered.',
   show: 'Shows its balance, nothing more.',
@@ -38,7 +38,7 @@ export async function addAccount(name: string, kind: AccountKind, extra: Partial
   };
   await store.saveAccount(a);
   const color = PALETTE[data.accounts.length % PALETTE.length];
-  await store.saveSettings({ ...store.data.settings, accountMeta: { ...store.data.settings.accountMeta, [a.id]: { kind, color, monthlyCents: 0 } } });
+  await store.saveSettings({ ...store.data.settings, accountMeta: { ...store.data.settings.accountMeta, [a.id]: { kind, color } } });
   return a;
 }
 
@@ -95,11 +95,6 @@ function AccountRow({ a, day }: { a: Account; day: string }) {
         </div>
         <span className="faint small">{KIND_HINT[meta.kind]}</span>
       </div>
-      {meta.kind === 'spending' && (
-        <Field label="Comes in each month" hint="Used for the even-pace marker and for months of savings covered.">
-          <MoneyInput cents={meta.monthlyCents || null} onChange={(c) => saveMeta(a, { monthlyCents: c ?? 0 })} />
-        </Field>
-      )}
       <div className="row wrap">
         {a.plaidAccountId ? <span className="pill good">Linked</span> : (
           <>
