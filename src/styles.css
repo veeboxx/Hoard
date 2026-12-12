@@ -1,5 +1,5 @@
 /* Hallmark · checked: 2026-12-11 · genre: modern-minimal (inferred) · shape: app screen
- * floor: tokens, motion, focus, contrast fixed · waived: 24b (macOS control metrics: 13px body, 6/10px control insets), 47a (.titlebar is the real Tauri drag strip, not drawn chrome), 62 (.leaving/.gone are exit states a script adds), F24 (macOS sheets carry both edge and shadow)
+ * floor: tokens, motion, focus, contrast fixed · waived: 24b (macOS control metrics: 13px body, 6/10px control insets), 47a (the sidebar and panel heads are Tauri drag regions, not drawn chrome), 62 (.leaving/.gone are exit states a script adds), F24 (macOS sheets carry both edge and shadow)
  * built: the project · redesign: polish · v2.0.0 */
 /* Hoard, Quiet native. System fonts, quiet surfaces, two stash colors, motion that settles rather than bounces. */
 :root {
@@ -78,8 +78,6 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.015em; text-wrap: b
 /* Shell */
 .shell { display: grid; grid-template-columns: 224px 1fr; grid-template-rows: minmax(0, 1fr); height: 100%; overflow: hidden; }
 .sidebar { background: var(--sidebar); backdrop-filter: blur(30px) saturate(1.6); -webkit-backdrop-filter: blur(30px) saturate(1.6); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 44px 10px 12px; gap: 2px; overflow-y: auto; }
-.drag { -webkit-app-region: drag; }
-.titlebar { position: fixed; inset: 0 0 auto 0; height: 38px; z-index: 5; }
 .side-label { font-size: 11px; font-weight: 600; color: var(--text-3); padding: 18px 10px 6px; letter-spacing: .02em; }
 .nav { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 7px; cursor: default; color: var(--text); transition: background 160ms var(--ease); position: relative; }
 .nav:hover { background: var(--hover); }

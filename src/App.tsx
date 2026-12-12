@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { accountBalance, inbox } from './core/budget';
+import { accountBalance, inbox, planFor } from './core/budget';
 import { fmt } from './core/money';
-import { monthName } from './core/dates';
+import { monthName, monthOf, today } from './core/dates';
+import { prefillPay } from './core/pay';
 import type { Transaction } from './core/types';
 import { onMenu, setMenuBarRoom } from './native';
 import { menuBarRoom } from './core/extras';
@@ -92,6 +93,13 @@ export function App() {
     syncing$.current = true; setSyncing(true);
     try {
       const r = await syncAll(store.data.settings.plaidEnv);
+      // No take-home pay planned yet: fill it in from the paychecks that came in. After that, Budget only offers updates.
+      const payDay = today();
+      const fill = prefillPay(store.data, payDay);
+      if (fill) {
+        await store.savePlan({ ...planFor(store.data, monthOf(payDay)), month: monthOf(payDay), incomeCents: fill });
+        showToast(`Take-home pay set to ${fmt(fill)} from your deposits`);
+      }
       setLastSync(new Date().toISOString());
       lastSync$.current = Date.now();
       if (!quiet || r.added) showToast(r.added ? `${r.added} new ${r.added === 1 ? 'charge' : 'charges'} to sort` : 'Balances are up to date');
@@ -164,9 +172,8 @@ export function App() {
   const ctx = { day, act, syncing, lastSync };
   return (
     <div className="shell">
-      <div className="titlebar drag" data-tauri-drag-region />
-      <aside className="sidebar">
-        <div className="wordmark" aria-hidden><b>Hoard</b><span className="wm-sub">{monthName(day.slice(0, 7))} almanac</span></div>
+      <aside className="sidebar" data-tauri-drag-region>
+        <div className="wordmark" aria-hidden data-tauri-drag-region><b>Hoard</b><span className="wm-sub">{monthName(day.slice(0, 7))} almanac</span></div>
         {VIEWS.map(([v, label], i) => (
           <div key={v} className={`nav ${layout.left === v ? 'on' : ''}`} onClick={() => setLayout({ left: v })} title={`⌘${i + 1}`}>
             <Icon name={v} />{label}{v === 'inbox' && toSort > 0 && <span className="badge" key={toSort}>{toSort}</span>}
@@ -235,7 +242,7 @@ function Panel({ ctx, view, onPick, tools, enter, resize }: { ctx: Omit<Paramete
           const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
           window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
         }} />}
-      <div className={`panel-head drag ${scrolled ? 'scrolled' : ''}`} data-tauri-drag-region>
+      <div className={`panel-head ${scrolled ? 'scrolled' : ''}`} data-tauri-drag-region>
         <select className="picker" value={view} onChange={(e) => onPick(e.target.value as ViewId)} aria-label="What this panel shows">
           {VIEWS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>

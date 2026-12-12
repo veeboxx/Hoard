@@ -4,6 +4,7 @@ import { type Cents, fmt, fmtExact, sum } from '../core/money';
 import { addMonths, monthName, monthOf, shortDay } from '../core/dates';
 import { CATEGORIES, type Bill, type Goal, type MonthPlan } from '../core/types';
 import { newId } from '../core/ops';
+import { payStatus } from '../core/pay';
 import { store, useData } from '../store';
 import { Field, Icon, MoneyInput, Seg, Sheet } from '../ui/kit';
 import { useApp } from '../ui/ctx';
@@ -27,6 +28,12 @@ export function Budget() {
   const [goal, setGoal] = useState<Goal | null>(null);
   const due = useMemo(() => billsForMonth(data, monthOf(day), day), [data, day]);
   const targets = data.settings.categoryTargets ?? {};
+  const pay = useMemo(() => payStatus(data, monthOf(day)), [data, day]);
+  const usePay = async (cents: Cents) => {
+    await store.savePlan({ ...planFor(data, monthOf(day)), month: monthOf(day), incomeCents: cents });
+    setDraft(null);
+    act.toast(`Take-home pay set to ${fmt(cents)} from ${monthName(monthOf(day))} on`);
+  };
 
   return (
     <div className="view stack" style={{ paddingTop: 10 }}>
@@ -46,6 +53,21 @@ export function Budget() {
           <Field label="Buffer kept in Main" hint="A cushion for forgotten charges."><MoneyInput cents={p.bufferCents} onChange={(c) => set('bufferCents', c)} /></Field>
           <Field label="Bills, per month"><div className="input money num" style={{ background: 'var(--sunk)' }}>{fmtExact(billsMonthly)}</div></Field>
         </div>
+        {month === monthOf(day) && (pay.thisMonthCents > 0 || pay.lastMonthCents > 0) && (
+          <div className="row pay-line" style={{ marginTop: 14, flexWrap: 'wrap', gap: 8 }}>
+            <span className="muted small">
+              Paychecks into Main: {fmt(pay.thisMonthCents)} so far in {monthName(pay.month)}
+              {pay.thisMonthCount > 1 ? ` from ${pay.thisMonthCount} deposits` : ''}, {fmt(pay.lastMonthCents)} in {monthName(pay.lastMonth)}.
+            </span>
+            {pay.suggestCents !== null && (
+              <>
+                <span className="spacer" />
+                <span className="small">{pay.plannedCents === 0 ? 'No take-home pay set yet.' : `Your plan says ${fmt(pay.plannedCents)}, and ${pay.why}.`}</span>
+                <button className="btn" onClick={() => usePay(pay.suggestCents!)}>Use {fmt(pay.suggestCents)}</button>
+              </>
+            )}
+          </div>
+        )}
         <div className="row" style={{ marginTop: 14 }}>
           {p.incomeCents === 0 ? <span className="pill">Add your take-home pay to see how the plan adds up.</span>
             : left === 0 ? <span className="pill good">Every dollar has a job</span>
