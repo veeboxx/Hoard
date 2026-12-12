@@ -263,3 +263,29 @@ body.resizing, body.resizing * { cursor: nwse-resize !important; user-select: no
 /* Keychain save feedback */
 .secret-err { color: var(--bad, #c0392b); font-weight: 550; }
 .secret-ok { color: var(--good, #2f8f5b); font-weight: 550; }
+
+/* The four accounts, together */
+.four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; height: 100%; }
+.four-col { min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px 0 0 12px; border-left: 3px solid var(--acc); container-type: inline-size; }
+.four-col.empty { border-left-style: dashed; opacity: .75; }
+.four-slot { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.four-name { font-weight: 550; letter-spacing: 0; text-transform: none; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.four .big-num { font-size: calc(clamp(18px, min(24cqh, 17cqw), 44px) * var(--scale, 1)); }
+.four .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.four-meter { margin-top: auto; padding-top: 6px; }
+@container (max-width: 520px) { .four { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 10px; } }
+.tile[data-font="mono"] .four-slot { letter-spacing: .1em; }
+
+/* Settings: the four places */
+.sheet-h { font-size: 13px; font-weight: 700; margin: 6px 0 -2px; }
+.four-places { display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.four-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.four-place { display: flex; flex-direction: column; gap: 5px; padding: 10px 10px 10px 12px; border-radius: 12px; background: var(--sunk); border-left: 3px solid var(--acc); min-width: 0; }
+.four-place .input { width: 100%; }
+@media (max-width: 760px) { .four-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Can I afford it: pick any account */
+.afford-pick button { padding: 6px 10px; }
+.afford-pick .kdot { width: 7px; height: 7px; }
+.chip-num { color: var(--text-3); font-weight: 500; font-variant-numeric: tabular-nums; }
+.chips button.on .chip-num { color: inherit; opacity: .8; }

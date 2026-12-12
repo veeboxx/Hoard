@@ -4,7 +4,7 @@
 import { accountBalance, billsForMonth, latestCheckin, type BillDue } from './budget';
 import { type Cents, divCents, fmt, fmtExact, sum } from './money';
 import { type Day, addDays, addMonths, daysBetween, daysInMonth, monthOf, parts, shortDay, today } from './dates';
-import type { Account, AccountKind, AccountMeta, Bill, BudgetData, TilePlace, Wish } from './types';
+import type { Account, AccountKind, AccountMeta, Bill, BudgetData, FourSlot, TilePlace, Wish } from './types';
 
 export const PALETTE = ['#3d6fe0', '#e2662b', '#2a9d62', '#8a5cf0', '#d8468c', '#0f9aa6', '#c99a14', '#6b7280'];
 export const KIND_LABEL: Record<AccountKind, string> = {
@@ -106,6 +106,33 @@ export function liveAccount(data: BudgetData, a: Account, day: Day): LiveAccount
 /** Every account that shows on the dashboard, in your order. */
 export function liveAccounts(data: BudgetData, day: Day): LiveAccount[] {
   return [...data.accounts].sort((a, b) => a.sort - b.sort).map((a) => liveAccount(data, a, day)).filter((l) => l.meta.kind !== 'hide');
+}
+
+// ---------- The four-account system ----------
+
+export const FOUR_SLOTS: FourSlot[] = ['main', 'living', 'fun', 'savings'];
+export const FOUR_LABEL: Record<FourSlot, string> = { main: 'Main', living: 'Living', fun: 'Fun', savings: 'Savings' };
+export const FOUR_KIND: Record<FourSlot, AccountKind> = { main: 'bills', living: 'spending', fun: 'spending', savings: 'savings' };
+const FOUR_NAME: Record<FourSlot, RegExp> = { main: /main|bill|checking|primary/i, living: /living|life|everyday|grocer|household/i, fun: /fun|play|treat|spend/i, savings: /saving|reserve|emergency|rainy/i };
+
+/** Which account fills each place in the four-account system: your picks first, then a guess from Hoard's roles and names. */
+export function fourAccounts(data: BudgetData): Record<FourSlot, Account | null> {
+  const saved = data.settings.four ?? {};
+  const taken = new Set<string>();
+  const out = {} as Record<FourSlot, Account | null>;
+  for (const slot of FOUR_SLOTS) {
+    if (slot in saved) { const a = data.accounts.find((x) => x.id === saved[slot]) ?? null; out[slot] = a; if (a) taken.add(a.id); }
+  }
+  const pool = [...data.accounts].sort((a, b) => a.sort - b.sort).filter((a) => data.settings.accountMeta?.[a.id]?.kind !== 'hide');
+  for (const slot of FOUR_SLOTS) {
+    if (slot in saved) continue;
+    const a = pool.find((x) => !taken.has(x.id) && x.role === slot && FOUR_NAME[slot].test(x.name))
+      ?? pool.find((x) => !taken.has(x.id) && FOUR_NAME[slot].test(x.name))
+      ?? pool.find((x) => !taken.has(x.id) && x.role === slot) ?? null;
+    out[slot] = a;
+    if (a) taken.add(a.id);
+  }
+  return out;
 }
 
 export const ofKind = (ls: LiveAccount[], k: AccountKind) => ls.filter((l) => l.meta.kind === k);
@@ -244,6 +271,14 @@ export function affordLive(data: BudgetData, day: Day, amountCents: Cents, accou
       const months = s && s.costCents > 0 ? (s.cents - amountCents) / s.costCents : null;
       return { ok: true, answer: `Yes. ${name} drops to ${fmt(after)}${months !== null ? `, which still covers about ${monthsText(months)} of costs` : ''}.`, tradeoffs };
     }
+    if (l.meta.kind === 'bills') {
+      const b = billsLeft(data, day);
+      if (b && b.dueCents > 0) {
+        const spare = after - b.dueCents;
+        if (spare < 0) return { ok: false, answer: `Not from ${name} right now. It holds ${fmt(l.cents)}, but ${fmt(b.dueCents)} of bills are still due, so you'd be ${fmt(-spare)} short for them.`, tradeoffs: coverFrom(ls, accountId, -spare) };
+        return { ok: true, answer: `Yes. ${name} drops to ${fmt(after)}, which still covers the ${fmt(b.dueCents)} of bills due and leaves ${fmt(spare)}.`, tradeoffs };
+      }
+    }
     return { ok: true, answer: `Yes. ${name} has ${fmt(l.cents)}, leaving ${fmt(after)}.`, tradeoffs };
   }
   const short = -after;
@@ -251,11 +286,17 @@ export function affordLive(data: BudgetData, day: Day, amountCents: Cents, accou
   if (l.refill?.lastCents && l.refill.learned) {
     tradeoffs.push(`Wait ${days} ${days === 1 ? 'day' : 'days'} until about ${shortDay(l.refill.next)}, when ${name} usually gets ${fmt(l.refill.lastCents)}.`);
   }
+  tradeoffs.push(...coverFrom(ls, accountId, short));
+  return { ok: false, answer, tradeoffs: tradeoffs.slice(0, 3) };
+}
+
+function coverFrom(ls: LiveAccount[], accountId: string, short: Cents): string[] {
+  const out: string[] = [];
   for (const o of ls) {
     if (o.account.id === accountId || o.cents === null || (o.meta.kind !== 'spending' && o.meta.kind !== 'savings')) continue;
-    if (o.cents >= short) tradeoffs.push(`Cover the ${fmt(short)} from ${o.account.name}, which leaves ${fmt(o.cents - short)} there.`);
+    if (o.cents >= short) out.push(`Cover the ${fmt(short)} from ${o.account.name}, which leaves ${fmt(o.cents - short)} there.`);
   }
-  return { ok: false, answer, tradeoffs: tradeoffs.slice(0, 3) };
+  return out.slice(0, 3);
 }
 
 export function monthsText(m: number): string {
@@ -333,7 +374,10 @@ export function tileSpecs(data: BudgetData, day: Day): TileSpec[] {
   const ls = liveAccounts(data, day);
   const out: TileSpec[] = [];
   if (ofKind(ls, 'spending').length) out.push({ i: 'room', w: 4, h: 7, minW: 2, minH: 3 });
-  for (const l of ls) out.push({ i: `acct:${l.account.id}`, w: 2, h: 3, minW: 2, minH: 2 });
+  const four = Object.values(fourAccounts(data)).filter((a): a is Account => !!a);
+  const together = data.settings.fourTile !== false && four.length > 0;
+  if (together) out.unshift({ i: 'four', w: 12, h: 4, minW: 4, minH: 3 });
+  for (const l of ls) if (!together || !four.some((a) => a.id === l.account.id)) out.push({ i: `acct:${l.account.id}`, w: 3, h: 3, minW: 2, minH: 2 });
   if (ofKind(ls, 'bills').length) out.push({ i: 'bills', w: 4, h: 4, minW: 2, minH: 2 });
   if (ofKind(ls, 'savings').length) out.push({ i: 'savings', w: 4, h: 4, minW: 2, minH: 2 });
   if (ls.some((l) => l.meta.kind === 'spending' || l.meta.kind === 'savings')) out.push({ i: 'afford', w: 6, h: 5, minW: 3, minH: 3 });
@@ -381,7 +425,10 @@ export function layoutFor(specs: TileSpec[], saved: TilePlace[]): TilePlace[] {
     const spec = specs.find((x) => x.i === s.i);
     if (spec) placed.push({ ...s, w: Math.max(spec.minW, Math.min(s.w, COLS)), h: Math.max(spec.minH, s.h) });
   }
-  const settled = settle(placed);
+  // The four-account tile is new to an arranged dashboard: give it the top row and slide the rest down.
+  const four = specs.find((x) => x.i === 'four');
+  if (four && placed.length && !placed.some((p) => p.i === 'four')) placed.unshift({ i: 'four', x: 0, y: 0, w: COLS, h: four.h });
+  const settled = settle(placed, placed[0]?.i === 'four' ? 'four' : undefined);
   for (const s of specs) if (!settled.some((p) => p.i === s.i)) settled.push(firstFit(settled, s.i, s.w, s.h));
   return settled;
 }

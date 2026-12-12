@@ -174,6 +174,10 @@ export interface Settings {
   billsPaid: Record<string, string>;
   /** Clack: how each tile shows its numbers and which type it uses, keyed by tile id. */
   tileStyle: Record<string, TileStyle>;
+  /** Clack: which account fills each place in the four-account system. A missing key means guess; null means none. */
+  four: Partial<Record<FourSlot, string | null>>;
+  /** Clack: show the four together in one tile instead of four tiles. */
+  fourTile: boolean;
 }
 
 /** Clack account kinds. Spending counts toward Today's room, Bills is checked against bills due, Savings gets growth and months covered. */
@@ -181,6 +185,7 @@ export type AccountKind = 'spending' | 'bills' | 'savings' | 'show' | 'hide';
 /** monthlyCents is no longer used: in Clack the balance is the budget. Kept so older saved settings still load. */
 export interface AccountMeta { kind: AccountKind; color: string; monthlyCents?: Cents }
 export interface Wish { id: string; name: string; priceCents: Cents; accountId: string; addedOn: Day; checkOn: Day }
+export type FourSlot = 'main' | 'living' | 'fun' | 'savings';
 export type TileDisplay = 'number' | 'ring' | 'bar' | 'line';
 export type TileFont = 'clean' | 'round' | 'serif' | 'mono';
 export interface TileStyle { display?: TileDisplay; font?: TileFont; scale?: 's' | 'm' | 'l' }
@@ -210,7 +215,7 @@ export const DEFAULT_SETTINGS: Settings = {
   wishes: [],
   tiles: [],
   look: 'light',
-  billsPaid: {}, tileStyle: {},
+  billsPaid: {}, tileStyle: {}, four: {}, fourTile: true,
 };
 
 /** What happened when a month was closed out. One per month; undoing it removes its transfers. */

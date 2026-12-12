@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { affordLive, billsLeft, refillFor, monthlyCost, collides, daysToGo, defaultLayout, guessKind, healthLine, layoutFor, savingsHealth, settle, tileSpecs, todaysRoom } from './live';
+import { fourAccounts, affordLive, billsLeft, refillFor, monthlyCost, collides, daysToGo, defaultLayout, guessKind, healthLine, layoutFor, savingsHealth, settle, tileSpecs, todaysRoom } from './live';
 import { DEFAULT_SETTINGS, type Account, type BudgetData, type Checkin } from './types';
 
 const DAY = '2026-12-11';
@@ -98,7 +98,8 @@ describe('tile grid', () => {
   it('lays out the default tiles without overlaps', () => {
     const l = defaultLayout(tileSpecs(data(), DAY));
     for (const a of l) for (const b of l) expect(collides(a, b)).toBe(false);
-    expect(l.find((t) => t.i === 'room')).toMatchObject({ x: 0, y: 0 });
+    expect(l.find((t) => t.i === 'four')).toMatchObject({ x: 0, y: 0, w: 12 });
+    expect(l.find((t) => t.i === 'room')).toMatchObject({ x: 0, y: 4 });
   });
 
   it('moves others out of the way of the tile you hold', () => {
@@ -111,7 +112,9 @@ describe('tile grid', () => {
     const specs = tileSpecs(data(), DAY);
     const saved = [{ i: 'sync', x: 0, y: 0, w: 12, h: 2 }, { i: 'gone', x: 0, y: 2, w: 3, h: 3 }];
     const l = layoutFor(specs, saved);
-    expect(l.find((t) => t.i === 'sync')).toMatchObject({ x: 0, y: 0, w: 12 });
+    // The four-account tile is new here, so it takes the top row and the rest slide down.
+    expect(l.find((t) => t.i === 'four')).toMatchObject({ x: 0, y: 0, w: 12 });
+    expect(l.find((t) => t.i === 'sync')).toMatchObject({ x: 0, y: 4, w: 12 });
     expect(l.some((t) => t.i === 'gone')).toBe(false);
     expect(l.length).toBe(specs.length);
   });
@@ -162,5 +165,29 @@ describe('balance over time', () => {
     expect(monthlyCost(d, DAY)).toBeGreaterThan(206200);
     const wait = affordLive(d, DAY, 40000, 'living');
     expect(wait.tradeoffs[0]).toContain('Dec 25');
+  });
+
+  it('fills the four places and lets more accounts have their own tiles', () => {
+    const d = data();
+    d.accounts.push(acct('trip', 'Japan trip', 'savings', 4));
+    d.checkins.push(bal('trip', DAY, 90000));
+    const f = fourAccounts(d);
+    expect([f.main?.id, f.living?.id, f.fun?.id, f.savings?.id]).toEqual(['main', 'living', 'fun', 'sav']);
+    const ids = tileSpecs(d, DAY).map((t) => t.i);
+    expect(ids[0]).toBe('four');
+    expect(ids).toContain('acct:trip');
+    expect(ids).not.toContain('acct:living');
+    d.settings = { ...d.settings, four: { fun: null }, fourTile: false };
+    expect(fourAccounts(d).fun).toBeNull();
+    expect(tileSpecs(d, DAY).map((t) => t.i)).toContain('acct:living');
+  });
+
+  it('checks a bills account against the bills still due', () => {
+    const ok = affordLive(data(), DAY, 1000, 'main');
+    expect(ok.ok).toBe(true);
+    expect(ok.answer).toContain('bills due');
+    const no = affordLive(data(), DAY, 30000, 'main');
+    expect(no.ok).toBe(false);
+    expect(no.answer).toContain('bills are still due');
   });
 });

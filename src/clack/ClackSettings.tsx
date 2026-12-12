@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { type Cents, fmtExact } from '../core/money';
 import { newId } from '../core/ops';
-import { KIND_LABEL, PALETTE, guessKind, metaFor } from '../core/live';
-import type { Account, AccountKind, AccountMeta, Bill, Role } from '../core/types';
+import { FOUR_KIND, FOUR_LABEL, FOUR_SLOTS, KIND_LABEL, PALETTE, fourAccounts, guessKind, metaFor } from '../core/live';
+import type { Account, AccountKind, AccountMeta, Bill, FourSlot, Role } from '../core/types';
 import { plaid, type PlaidAccount } from '../native';
 import { linkBank } from '../plaid';
 import { isTauri, store, useData } from '../store';
@@ -64,13 +64,61 @@ function Accounts() {
   const [kind, setKind] = useState<AccountKind>('spending');
   return (
     <div className="stack">
-      <div className="muted">Each account does one job on the dashboard. A tile shows up only for the kinds you have, so with no fun account there's no fun tile.</div>
+      <FourPlaces />
+      <h3 className="sheet-h">All accounts</h3>
+      <div className="muted">Add as many as you like. Each one does a job on the dashboard, and any account outside the four gets a tile of its own.</div>
       {sorted(data.accounts).map((a) => <AccountRow key={a.id} a={a} day={day} />)}
       <form className="acct-add" onSubmit={async (e) => { e.preventDefault(); if (!name.trim()) return; await addAccount(name.trim(), kind); setName(''); }}>
         <input className="input" placeholder="New account name" value={name} onChange={(e) => { setName(e.target.value); setKind(guessKind(e.target.value)); }} />
         <select className="input" value={kind} onChange={(e) => setKind(e.target.value as AccountKind)}>{KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select>
         <button className="btn" type="submit" disabled={!name.trim()}>Add</button>
       </form>
+    </div>
+  );
+}
+
+const FOUR_HINT: Record<FourSlot, string> = {
+  main: 'Pay lands here and bills go out.',
+  living: 'Groceries, gas and everyday costs.',
+  fun: 'Guilt-free spending.',
+  savings: 'Money set aside.',
+};
+
+/** The four-account system gets its own place: one account in each of Main, Living, Fun and Savings. */
+function FourPlaces() {
+  const data = useData();
+  const four = fourAccounts(data);
+  const s = data.settings;
+  const pickFor = async (slot: FourSlot, id: string) => {
+    const next = { ...store.data.settings.four };
+    // An account sits in one place at a time.
+    for (const k of FOUR_SLOTS) if (k !== slot && (next[k] ?? four[k]?.id) === id) next[k] = null;
+    for (const k of FOUR_SLOTS) if (!(k in next)) next[k] = four[k]?.id ?? null;
+    next[slot] = id || null;
+    await store.saveSettings({ ...store.data.settings, four: next });
+    const a = store.data.accounts.find((x) => x.id === id);
+    if (a) await saveMeta(a, { kind: FOUR_KIND[slot] });
+  };
+  return (
+    <div className="four-places">
+      <h3 className="sheet-h">Your four accounts</h3>
+      <div className="four-grid">
+        {FOUR_SLOTS.map((slot) => {
+          const a = four[slot];
+          const color = a ? metaFor(data, a).color : 'var(--line-strong)';
+          return (
+            <label className="four-place" key={slot} style={{ ['--acc' as string]: color }}>
+              <span className="four-slot">{FOUR_LABEL[slot]}</span>
+              <select className="input" value={a?.id ?? ''} onChange={(e) => pickFor(slot, e.target.value)}>
+                <option value="">None</option>
+                {sorted(data.accounts).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+              <span className="faint small">{FOUR_HINT[slot]}</span>
+            </label>
+          );
+        })}
+      </div>
+      <label className="row"><input type="checkbox" checked={s.fourTile !== false} onChange={(e) => store.saveSettings({ ...store.data.settings, fourTile: e.target.checked })} />Show the four together in one tile</label>
     </div>
   );
 }

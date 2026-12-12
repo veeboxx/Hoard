@@ -5,12 +5,12 @@ import { type Cents, fmt } from '../core/money';
 import { type Day, addDays, monthOf, shortDay } from '../core/dates';
 import { newId } from '../core/ops';
 import {
-  KIND_LABEL, affordLive, balanceSeries, billsLeft, liveAccounts, stretchLeft, monthsText, savingsHealth, seriesTotal, todaysRoom, wishLooks,
+  FOUR_LABEL, FOUR_SLOTS, KIND_LABEL, affordLive, fourAccounts, balanceSeries, billsLeft, liveAccounts, stretchLeft, monthsText, savingsHealth, seriesTotal, todaysRoom, wishLooks,
   type BalancePoint, type LiveAccount,
 } from '../core/live';
 import type { BudgetData, TileDisplay, TileFont, TileStyle } from '../core/types';
 import { store } from '../store';
-import { Icon, Money, MoneyInput, Seg } from '../ui/kit';
+import { Icon, Money, MoneyInput } from '../ui/kit';
 import { useClack } from './ctx';
 import type { TileSize, TileView } from './Grid';
 
@@ -184,6 +184,45 @@ function Account({ data, l, size, display }: { data: BudgetData; l: LiveAccount;
   );
 }
 
+// ---------- The four accounts ----------
+
+function Four({ data, size }: { data: BudgetData; size: TileSize }) {
+  const { day, settings } = useClack();
+  const four = fourAccounts(data);
+  const ls = liveAccounts(data, day);
+  const b = billsLeft(data, day);
+  const sav = savingsHealth(data, day);
+  return (
+    <div className="four">
+      {FOUR_SLOTS.map((slot) => {
+        const a = four[slot];
+        const l = a ? ls.find((x) => x.account.id === a.id) : undefined;
+        const color = l?.meta.color ?? 'var(--line-strong)';
+        let note: ReactNode = null;
+        let meter: ReactNode = null;
+        if (l && l.cents !== null) {
+          if (slot === 'main') note = b && b.dueCents > 0 ? <>{fmt(b.dueCents)} of bills still due</> : 'Bills paid for the month';
+          else if (slot === 'savings') note = sav && sav.months !== null ? <>covers about {monthsText(sav.months)}</> : KIND_LABEL[l.meta.kind];
+          else if (l.refill?.startCents && l.refill.last) {
+            note = <>left of {fmt(l.refill.startCents)} from {shortDay(l.refill.last)}</>;
+            meter = <Meter share={l.cents / l.refill.startCents} pace={stretchLeft(l.refill, day)} color={l.meta.color} />;
+          } else note = 'to spend';
+        }
+        return (
+          <div className={`four-col ${a ? '' : 'empty'}`} key={slot} style={{ ['--acc' as string]: color }}>
+            <div className="four-slot">{FOUR_LABEL[slot]}{a && a.name.toLowerCase() !== FOUR_LABEL[slot].toLowerCase() && <span className="four-name">{a.name}</span>}</div>
+            {l && l.cents !== null ? <div className="big-num"><Money cents={l.cents} /></div>
+              : a ? <div className="faint small">No balance yet</div>
+              : <button className="link small" onClick={() => settings('accounts')}>Pick an account</button>}
+            {size !== 's' && note && <div className="sub">{note}</div>}
+            {size !== 's' && meter && <div className="four-meter">{meter}</div>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // ---------- Bills ----------
 
 function Bills({ data, size, display }: { data: BudgetData; size: TileSize; display: TileDisplay }) {
@@ -304,7 +343,9 @@ function Savings({ data, size, display }: { data: BudgetData; size: TileSize; di
 
 function Afford({ data, size }: { data: BudgetData; size: TileSize }) {
   const { day, toast } = useClack();
-  const choices = liveAccounts(data, day).filter((l) => l.meta.kind === 'spending' || l.meta.kind === 'savings');
+  // Every account you can see a balance for, spending ones first, so you can check against any of them.
+  const rank: Record<string, number> = { spending: 0, savings: 1, bills: 2, show: 3 };
+  const choices = liveAccounts(data, day).filter((l) => l.cents !== null).sort((a, b) => (rank[a.meta.kind] ?? 9) - (rank[b.meta.kind] ?? 9) || a.account.sort - b.account.sort);
   const [cents, setCents] = useState<Cents | null>(null);
   const [pick, setPick] = useState<string>(choices[0]?.account.id ?? '');
   const [name, setName] = useState('');
@@ -324,7 +365,15 @@ function Afford({ data, size }: { data: BudgetData; size: TileSize }) {
         <MoneyInput cents={cents} onChange={setCents} className="input money big-input" placeholder="How much?" />
         {size === 'l' && <input className="input" placeholder="What is it? (optional)" value={name} onChange={(e) => setName(e.target.value)} />}
       </div>
-      {choices.length > 1 && <Seg value={accountId} onChange={setPick} options={choices.map((l) => [l.account.id, l.account.name] as [string, string])} />}
+      {choices.length > 1 && (
+        <div className="chips afford-pick" role="radiogroup" aria-label="Pay from">
+          {choices.map((l) => (
+            <button key={l.account.id} type="button" role="radio" aria-checked={l.account.id === accountId} className={l.account.id === accountId ? 'on' : ''} onClick={() => setPick(l.account.id)}>
+              <Dot color={l.meta.color} />{l.account.name}<span className="chip-num"><Money cents={l.cents!} /></span>
+            </button>
+          ))}
+        </div>
+      )}
       {res && (
         <div className={`verdict ${res.ok === true ? 'yes' : res.ok === false ? 'no' : ''}`} key={`${cents}-${accountId}`}>
           {res.ok !== null && <b className="yn">{res.ok ? 'Yes' : 'No'}</b>}
@@ -335,7 +384,7 @@ function Afford({ data, size }: { data: BudgetData; size: TileSize }) {
       {res && data.settings.features.wishlist && size !== 's' && (
         <div className="row"><button className="btn sm" onClick={park}>Wait {wait} days on it</button><span className="faint small">It goes on your wishlist.</span></div>
       )}
-      {!res && size !== 's' && <div className="faint small">Type a price and pick where it would come from.</div>}
+      {!res && size !== 's' && <div className="faint small">Type a price, then tap the account it would come from.</div>}
     </div>
   );
 }
@@ -468,6 +517,7 @@ export function tileView(id: string, size: TileSize, data: BudgetData, day: Day)
   if (id === 'room') return todaysRoom(data, day) ? { title: "Today's room", body: <Room data={data} size={size} display={display} />, tone: 'feature', ...look } : null;
   if (id === 'bills') return billsLeft(data, day) ? { title: 'Bills left', body: <Bills data={data} size={size} display={display} />, ...look } : null;
   if (id === 'savings') return savingsHealth(data, day) ? { title: 'Savings', body: <Savings data={data} size={size} display={display} />, ...look } : null;
+  if (id === 'four') return { title: 'Four accounts', body: <Four data={data} size={size} />, tone: 'quad', ...look };
   if (id === 'afford') return { title: 'Can I afford it?', body: <Afford data={data} size={size} />, ...look };
   if (id === 'wish') return { title: 'Wishlist', body: <Wishes data={data} size={size} />, ...look };
   if (id === 'sync') return { title: 'Bank sync', body: <Sync data={data} size={size} />, ...look };
