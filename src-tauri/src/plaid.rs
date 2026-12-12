@@ -62,9 +62,13 @@ fn host(env: &str) -> Result<&'static str, String> {
     }
 }
 
-fn keys() -> Result<(String, String), String> {
+fn keys(env: &str) -> Result<(String, String), String> {
     let id = crate::secrets::get("plaid_client_id").ok_or("Add your Plaid client ID in Settings › Bank links.")?;
-    let secret = crate::secrets::get("plaid_secret").ok_or("Add your Plaid secret in Settings › Bank links.")?;
+    // Each environment has its own secret; the older shared slot still works as a fallback.
+    let slot = if env == "production" { "plaid_secret_production" } else { "plaid_secret_sandbox" };
+    let secret = crate::secrets::get(slot)
+        .or_else(|| crate::secrets::get("plaid_secret"))
+        .ok_or(format!("Add your Plaid {env} secret in Settings › Bank links."))?;
     Ok((id, secret))
 }
 
@@ -92,7 +96,7 @@ fn save_items(app: &tauri::AppHandle, items: &[Item]) -> Result<(), String> {
 }
 
 async fn call(env: &str, path: &str, mut body: Value) -> Result<Value, String> {
-    let (id, secret) = keys()?;
+    let (id, secret) = keys(env)?;
     body["client_id"] = json!(id);
     body["secret"] = json!(secret);
     let res = reqwest::Client::new()

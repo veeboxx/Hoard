@@ -1,7 +1,9 @@
 //! The macOS Keychain, through the keyring crate. Values never travel back to the web view.
 
 const SERVICE: &str = "local.clack.dashboard";
-const ALLOWED: [&str; 4] = ["anthropic_api_key", "openai_api_key", "plaid_client_id", "plaid_secret"];
+const ALLOWED: [&str; 6] = [
+    "anthropic_api_key", "openai_api_key", "plaid_client_id", "plaid_secret", "plaid_secret_sandbox", "plaid_secret_production",
+];
 
 fn entry(name: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new(SERVICE, name).map_err(|e| e.to_string())
@@ -27,19 +29,29 @@ fn check(name: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn secret_set(name: String, value: String) -> Result<(), String> {
+pub async fn secret_set(name: String, value: String) -> Result<(), String> {
     check(&name)?;
-    put(&name, value.trim())
+    let value = value.trim();
+    if value.is_empty() {
+        return Err("Nothing to save.".into());
+    }
+    put(&name, value).map_err(|e| format!("The Mac Keychain refused to save it: {e}"))?;
+    // Read it back, so the window only says saved when Clack can really use it.
+    match entry(&name)?.get_password() {
+        Ok(v) if v == value => Ok(()),
+        Ok(_) => Err("The Keychain kept an older value. Try Remove, then Save again.".into()),
+        Err(e) => Err(format!("Saved, but the Keychain won't let Clack read it back: {e}. If a Keychain window asked, choose Always Allow.")),
+    }
 }
 
 #[tauri::command]
-pub fn secret_has(name: String) -> Result<bool, String> {
+pub async fn secret_has(name: String) -> Result<bool, String> {
     check(&name)?;
     Ok(get(&name).is_some())
 }
 
 #[tauri::command]
-pub fn secret_delete(name: String) -> Result<(), String> {
+pub async fn secret_delete(name: String) -> Result<(), String> {
     check(&name)?;
     remove(&name);
     Ok(())

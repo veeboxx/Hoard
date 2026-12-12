@@ -7,7 +7,7 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
 }
 
 /** Secrets live in the macOS Keychain, never in the database or a file. */
-export type SecretName = 'anthropic_api_key' | 'openai_api_key' | 'plaid_client_id' | 'plaid_secret';
+export type SecretName = 'anthropic_api_key' | 'openai_api_key' | 'plaid_client_id' | 'plaid_secret' | 'plaid_secret_sandbox' | 'plaid_secret_production';
 
 export async function setSecret(name: SecretName, value: string): Promise<void> {
   if (!isTauri) { sessionStorage.setItem(`secret:${name}`, value); return; }

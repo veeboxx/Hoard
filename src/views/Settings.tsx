@@ -181,13 +181,38 @@ function ThemePreview({ t }: { t: ThemeInfo }) {
 export function SecretField({ name, label }: { name: SecretName; label: string }) {
   const [has, setHas] = useState(false);
   const [val, setVal] = useState('');
-  useEffect(() => { hasSecret(name).then(setHas); }, [name]);
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    setState('idle'); setErr('');
+    hasSecret(name).then(setHas).catch((e) => { setHas(false); setState('error'); setErr(`Couldn't check the Keychain: ${String(e).replace(/^Error:\s*/, '')}`); });
+  }, [name]);
+  const save = async () => {
+    setState('saving'); setErr('');
+    try {
+      const slow = new Promise<never>((_, no) => setTimeout(() => no(new Error('No answer from the Mac Keychain after 20 seconds. If a Keychain window is open behind this one, choose Always Allow, then Save again.')), 20000));
+      await Promise.race([setSecret(name, val.trim()), slow]);
+      const ok = await Promise.race([hasSecret(name), slow]);
+      if (!ok) throw new Error('The Keychain said it saved, but the app still can\'t find it.');
+      setVal(''); setHas(true); setState('saved');
+    } catch (e) {
+      setState('error'); setErr(String(e).replace(/^Error:\s*/, ''));
+    }
+  };
+  const hint = state === 'error' ? err
+    : state === 'saving' ? 'Saving to your Mac Keychain…'
+    : state === 'saved' ? 'Saved in your Mac Keychain.'
+    : has ? 'Saved in your Mac Keychain.' : 'Stored in your Mac Keychain, never in the budget file.';
   return (
-    <Field label={label} hint={has ? 'Saved in your Mac Keychain.' : 'Stored in your Mac Keychain, never in the budget file.'}>
+    <Field label={label} hint={<span className={state === 'error' ? 'secret-err' : state === 'saved' ? 'secret-ok' : undefined}>{state === 'saved' ? '✓ ' : ''}{hint}</span>}>
       <div className="row">
-        <input className="input" type="password" autoComplete="off" placeholder={has ? '•••••••• saved' : 'Paste here'} value={val} onChange={(e) => setVal(e.target.value)} />
-        <button className="btn" disabled={!val.trim()} onClick={async () => { await setSecret(name, val.trim()); setVal(''); setHas(true); }}>Save</button>
-        {has && <button className="btn ghost" onClick={async () => { await deleteSecret(name); setHas(false); }}>Remove</button>}
+        <input className="input" type="password" autoComplete="off" placeholder={has ? '•••••••• saved' : 'Paste here'} value={val}
+          onChange={(e) => { setVal(e.target.value); if (state !== 'saving') setState('idle'); }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && val.trim() && state !== 'saving') save(); }} />
+        <button className="btn" disabled={!val.trim() || state === 'saving'} onClick={save}>{state === 'saving' ? 'Saving…' : 'Save'}</button>
+        {has && <button className="btn ghost" onClick={async () => {
+          try { await deleteSecret(name); setHas(false); setState('idle'); } catch (e) { setState('error'); setErr(String(e).replace(/^Error:\s*/, '')); }
+        }}>Remove</button>}
       </div>
     </Field>
   );
@@ -229,7 +254,7 @@ function Plaid() {
         <Field label="Refresh automatically"><select className="input" value={s.plaidAutoMinutes} onChange={(e) => set({ plaidAutoMinutes: Number(e.target.value) })}>{[[0, 'Off'], [15, 'Every 15 minutes'], [30, 'Every 30 minutes'], [60, 'Every hour'], [240, 'Every 4 hours']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
       </div>
       <SecretField name="plaid_client_id" label="Plaid client ID" />
-      <SecretField name="plaid_secret" label={`Plaid secret (${s.plaidEnv})`} />
+      <SecretField name={s.plaidEnv === 'production' ? 'plaid_secret_production' : 'plaid_secret_sandbox'} label={`Plaid secret (${s.plaidEnv})`} />
       <div className="row">
         <button className="btn primary" disabled={busy || !isTauri} onClick={async () => {
           setBusy(true); setErr('');
