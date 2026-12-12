@@ -6,35 +6,27 @@ import { guessCategory } from './csv';
 import { plaid, type PlaidAccount, type PlaidTxn } from './native';
 import { store } from './store';
 
-declare global {
-  interface Window { Plaid?: { create(o: Record<string, unknown>): { open(): void; destroy(): void } } }
-}
-
-function loadLinkScript(): Promise<void> {
-  if (window.Plaid) return Promise.resolve();
-  return new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = 'https://cdn.plaid.com/link/v2/stable/link-initialize.js';
-    s.onload = () => res();
-    s.onerror = () => rej(new Error("Couldn't load Plaid Link. Check the internet connection."));
-    document.head.appendChild(s);
-  });
-}
-
-/** Opens Plaid Link. Resolves with the new item's accounts, or null if closed. */
-export async function linkBank(env: string): Promise<PlaidAccount[] | null> {
-  const token = await plaid.linkToken(env);
-  await loadLinkScript();
-  return new Promise((resolve, reject) => {
-    const h = window.Plaid!.create({
-      token,
-      onSuccess: async (publicToken: string, meta: { institution?: { name?: string } }) => {
-        try { resolve(await plaid.exchange(env, publicToken, meta?.institution?.name ?? null)); } catch (e) { reject(e); } finally { h.destroy(); }
-      },
-      onExit: (err: unknown) => { h.destroy(); if (err) reject(new Error('Plaid Link closed with an error.')); else resolve(null); },
-    });
-    h.open();
-  });
+/**
+ * Links a bank through Plaid's Hosted Link, in the default browser. Plaid Link inside the app can't open
+ * banks that sign you in on their own website (OAuth), because the app's web view blocks the new window,
+ * so the browser does that part. Hoard asks Plaid every few seconds whether the person finished.
+ * Resolves with the new accounts, or null if they closed Link or stopped waiting.
+ */
+export async function linkBank(env: string, signal?: AbortSignal): Promise<PlaidAccount[] | null> {
+  const { link_token } = await plaid.hostedLink(env);
+  const until = Date.now() + 30 * 60 * 1000;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 2500));
+    if (signal?.aborted) return null;
+    const r = await plaid.hostedStatus(env, link_token);
+    if (r.state === 'done') {
+      const all: PlaidAccount[] = [];
+      for (const t of r.public_tokens) all.push(...(await plaid.exchange(env, t, r.institution)));
+      return all;
+    }
+    if (r.state === 'exited') return null;
+  }
+  throw new Error('The bank link timed out after 30 minutes. Try Link a bank again.');
 }
 
 const cents = (dollars: number) => Math.round(dollars * 100);

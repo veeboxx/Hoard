@@ -38,6 +38,9 @@ export interface PlaidSync { added: PlaidTxn[]; modified: PlaidTxn[]; removed: s
 
 export const plaid = {
   linkToken: (env: string) => invoke<string>('plaid_link_token', { env }),
+  /** Opens Plaid's Hosted Link in the default browser, for banks that sign in on their own site. */
+  hostedLink: (env: string) => invoke<{ link_token: string; url: string }>('plaid_hosted_link', { env }),
+  hostedStatus: (env: string, linkToken: string) => invoke<{ state: 'waiting' | 'done' | 'exited'; public_tokens: string[]; institution: string | null }>('plaid_hosted_status', { env, linkToken }),
   exchange: (env: string, publicToken: string, institution: string | null) => invoke<PlaidAccount[]>('plaid_exchange', { env, publicToken, institution }),
   accounts: (env: string) => invoke<PlaidAccount[]>('plaid_accounts', { env }),
   sync: (env: string) => invoke<PlaidSync>('plaid_sync', { env }),

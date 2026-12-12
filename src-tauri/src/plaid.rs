@@ -159,6 +159,88 @@ pub async fn plaid_link_token(env: String) -> Result<String, String> {
     v["link_token"].as_str().map(Into::into).ok_or("Plaid didn't send a link token".into())
 }
 
+/// Hosted Link: Plaid's own page, opened in the default browser. Banks that sign you in on their own
+/// website (OAuth, like Gesa or Chase) can't open from inside the app's web view, but they work in a real
+/// browser. The app then asks Plaid for the result with /link/token/get, so no redirect has to be set up.
+#[derive(Serialize)]
+pub struct HostedLink {
+    link_token: String,
+    url: String,
+}
+
+#[tauri::command]
+pub async fn plaid_hosted_link(env: String) -> Result<HostedLink, String> {
+    let v = call(&env, "/link/token/create", json!({
+        "client_name": "Hoard",
+        "user": { "client_user_id": "hoard-local" },
+        "products": ["transactions"],
+        "transactions": { "days_requested": 90 },
+        "country_codes": ["US"],
+        "language": "en",
+        "hosted_link": { "url_lifetime_seconds": 1800 }
+    }))
+    .await?;
+    let link_token = v["link_token"].as_str().ok_or("Plaid didn't send a link token")?.to_string();
+    let url = v["hosted_link_url"].as_str().ok_or("Plaid didn't send a Hosted Link address")?.to_string();
+    if !url.starts_with("https://") {
+        return Err("Plaid sent an address that isn't https".into());
+    }
+    open_in_browser(&url)?;
+    Ok(HostedLink { link_token, url })
+}
+
+fn open_in_browser(url: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let mut cmd = std::process::Command::new("open");
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("rundll32");
+        c.arg("url.dll,FileProtocolHandler");
+        c
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let mut cmd = std::process::Command::new("xdg-open");
+    cmd.arg(url).spawn().map(|_| ()).map_err(|e| format!("couldn't open the browser ({e})"))
+}
+
+#[derive(Serialize)]
+pub struct HostedResult {
+    /// "waiting", "done" or "exited"
+    state: String,
+    public_tokens: Vec<String>,
+    institution: Option<String>,
+}
+
+#[tauri::command]
+pub async fn plaid_hosted_status(env: String, link_token: String) -> Result<HostedResult, String> {
+    let v = call(&env, "/link/token/get", json!({ "link_token": link_token })).await?;
+    let sessions = v["link_sessions"].as_array().cloned().unwrap_or_default();
+    let mut tokens = Vec::new();
+    let mut institution = None;
+    // Exited only once every session has ended without a bank, since a session can be restarted on the same page.
+    let exited = !sessions.is_empty() && sessions.iter().all(|s| s["finished_at"].is_string());
+    for s in &sessions {
+        if let Some(adds) = s.pointer("/results/item_add_results").and_then(Value::as_array) {
+            for a in adds {
+                if let Some(t) = a["public_token"].as_str() {
+                    tokens.push(t.to_string());
+                    if institution.is_none() {
+                        institution = a.pointer("/institution/name").and_then(Value::as_str).map(Into::into);
+                    }
+                }
+            }
+        }
+        if tokens.is_empty() {
+            if let Some(t) = s.pointer("/on_success/public_token").and_then(Value::as_str) {
+                tokens.push(t.to_string());
+                institution = s.pointer("/on_success/metadata/institution/name").and_then(Value::as_str).map(Into::into);
+            }
+        }
+    }
+    let state = if !tokens.is_empty() { "done" } else if exited { "exited" } else { "waiting" };
+    Ok(HostedResult { state: state.into(), public_tokens: tokens, institution })
+}
+
 #[tauri::command]
 pub async fn plaid_exchange(app: tauri::AppHandle, env: String, public_token: String, institution: Option<String>) -> Result<Vec<Account>, String> {
     let v = call(&env, "/item/public_token/exchange", json!({ "public_token": public_token })).await?;

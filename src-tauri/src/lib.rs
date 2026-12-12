@@ -331,6 +331,8 @@ pub fn run() {
             secrets::secret_delete,
             ai::ai_chat,
             plaid::plaid_link_token,
+            plaid::plaid_hosted_link,
+            plaid::plaid_hosted_status,
             plaid::plaid_exchange,
             plaid::plaid_accounts,
             plaid::plaid_sync,

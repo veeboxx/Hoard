@@ -34,8 +34,8 @@ Pick **Set up my four accounts** or **Explore a sample month**. Then open Budget
 
 1. In Settings > Bank links, paste your Plaid client ID and secret. They're saved in your Mac's Keychain, never in the database or a file.
 2. Start with the **Sandbox** environment to try it with Plaid's test bank (user `user_good`, password `pass_good`).
-3. Switch to **Production** when your Plaid account is approved for it. Some banks use OAuth and need a redirect URI and approval set in your Plaid dashboard first.
-4. Click **Link a bank**, then match each bank account to Main, Living, Fun or Savings.
+3. Switch to **Production** when your Plaid account is approved for it. Banks that sign you in on their own website (OAuth) need your Plaid dashboard's Application profile and Company profile filled in, and the bank shown as ready on the OAuth institutions page. No redirect URI is needed.
+4. Click **Link a bank**. Plaid opens in your default browser, where you pick the bank and sign in. Hoard picks up the accounts when you finish; then match each one to Main, Living, Fun or Savings.
 
 Balances refresh when the app opens, every 30 minutes (change it in Settings), and when you come back to the window. New charges land in **To sort** with a guessed stash. One tap confirms or swaps it, and **Split** handles a mixed receipt like groceries plus a game.
 

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { monthName, monthOf, today } from '../core/dates';
 import { fmtExact } from '../core/money';
 import { CATEGORIES, type BudgetData, type Settings as S } from '../core/types';
@@ -219,6 +219,8 @@ function Plaid() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [mapping, setMapping] = useState<PlaidAccount[] | null>(null);
+  const stop = useRef<AbortController | null>(null);
+  useEffect(() => () => stop.current?.abort(), []);
   const linked = data.accounts.filter((a) => a.plaidAccountId);
   return (
     <>
@@ -231,11 +233,14 @@ function Plaid() {
       <div className="row">
         <button className="btn primary" disabled={busy || !isTauri} onClick={async () => {
           setBusy(true); setErr('');
-          try { const accts = await linkBank(s.plaidEnv); if (accts) setMapping(accts); } catch (e) { setErr(String(e).replace(/^Error:\s*/, '')); } finally { setBusy(false); }
+          stop.current = new AbortController();
+          try { const accts = await linkBank(s.plaidEnv, stop.current.signal); if (accts) setMapping(accts); } catch (e) { setErr(String(e).replace(/^Error:\s*/, '')); } finally { setBusy(false); stop.current = null; }
         }}>Link a bank</button>
+        {busy && <button className="btn" onClick={() => stop.current?.abort()}>Stop waiting</button>}
         {linked.length > 0 && <button className="btn" onClick={() => act.syncNow()}>Refresh now</button>}
         {!isTauri && <span className="faint small">Bank linking works in the Mac app.</span>}
       </div>
+      {busy && <div className="muted small">Plaid opened in your browser. Pick your bank and sign in there, and Hoard picks up the accounts when you finish.</div>}
       {err && <div className="answer no">{err}</div>}
       {linked.length > 0 && (
         <div className="card">
@@ -251,7 +256,7 @@ function Plaid() {
           ))}
         </div>
       )}
-      <div className="faint small">Balances refresh while the app is open, as often as Plaid gets new data from your bank (usually a few times a day). Some banks that sign in on their own website need extra setup in your Plaid dashboard first.</div>
+      <div className="faint small">Balances refresh while the app is open, as often as Plaid gets new data from your bank (usually a few times a day). Link a bank opens Plaid in your browser, so banks that sign you in on their own website work too. For those in Production, Plaid wants your dashboard's Application profile and Company profile filled in, and the bank listed as ready on its OAuth institutions page.</div>
       {mapping && <MapAccounts accounts={mapping} onClose={() => setMapping(null)} />}
     </>
   );
