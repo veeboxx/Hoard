@@ -14,7 +14,7 @@ import { isTauri, store, useData } from '../store';
 import { Icon, useToday } from '../ui/kit';
 import { ClackCtx, type ClackActions, type SettingsTab } from './ctx';
 import { ClackSettings, addAccount } from './ClackSettings';
-import { BackdropArt, HeistView, Splash, hudOf, loadNumberFont, moneySplash, type SplashInfo } from './heist';
+import { BackdropArt, StashMark, HeistView, Splash, hudOf, loadNumberFont, moneySplash, type SplashInfo } from './heist';
 import { msSinceSound, playSound } from './sound';
 
 const SYNC_KEY = 'clack-last-sync';
@@ -188,7 +188,7 @@ export function ClackApp() {
         <div className="heist-ui">
           <header className="clack-head heist-head" data-tauri-drag-region>
             <div className="clack-title" data-tauri-drag-region>
-              <div className="date" data-tauri-drag-region>{longDay(day)}</div>
+              <div className="brand" data-tauri-drag-region><StashMark /><span className="sm-word">stashme</span><span className="date">{longDay(day)}</span></div>
               <h1 data-tauri-drag-region key={healthLine(data, day)}>{data.accounts.length ? healthLine(data, day) : 'Welcome to Clack.'}</h1>
             </div>
             <div className="clack-tools">

@@ -95,8 +95,12 @@ fn save_items(app: &tauri::AppHandle, items: &[Item]) -> Result<(), String> {
     std::fs::write(items_path(app)?, serde_json::to_string_pretty(items).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }
 
-async fn call(env: &str, path: &str, mut body: Value) -> Result<Value, String> {
-    let (id, secret) = keys(env)?;
+async fn call(env: &str, path: &str, body: Value) -> Result<Value, String> {
+    let k = keys(env)?;
+    call_with(env, path, body, k).await
+}
+
+async fn call_with(env: &str, path: &str, mut body: Value, (id, secret): (String, String)) -> Result<Value, String> {
     body["client_id"] = json!(id);
     body["secret"] = json!(secret);
     let res = reqwest::Client::new()
@@ -338,15 +342,88 @@ pub fn plaid_reset_cursor(app: tauri::AppHandle, item_id: String) -> Result<(), 
     save_items(&app, &items)
 }
 
+#[derive(Serialize)]
+pub struct LinkedItem {
+    item_id: String,
+    env: String,
+    institution: Option<String>,
+}
+
+/// Every bank connection this app holds, including ones whose accounts were never matched up.
+#[tauri::command]
+pub fn plaid_items(app: tauri::AppHandle) -> Result<Vec<LinkedItem>, String> {
+    Ok(load_items(&app)?.into_iter().map(|i| LinkedItem { item_id: i.item_id, env: i.env, institution: i.institution }).collect())
+}
+
+/// Removes the connection at Plaid (/item/remove), which ends its billing, then forgets it here.
+/// If Plaid can't be reached the token is kept so you can try again; a connection Plaid no longer knows is forgotten.
 #[tauri::command]
 pub async fn plaid_unlink(app: tauri::AppHandle, item_id: String) -> Result<(), String> {
     let mut items = load_items(&app)?;
     if let Some(item) = items.iter().find(|i| i.item_id == item_id) {
         if let Some(token) = crate::secrets::get(&token_key(&item_id)) {
-            let _ = call(&item.env, "/item/remove", json!({ "access_token": token })).await;
+            if let Err(e) = call(&item.env, "/item/remove", json!({ "access_token": token })).await {
+                let gone = e.contains("ITEM_NOT_FOUND") || e.contains("INVALID_ACCESS_TOKEN");
+                if !gone {
+                    return Err(format!("Plaid didn't remove this connection, so it's still linked: {e}"));
+                }
+            }
         }
     }
     crate::secrets::remove(&token_key(&item_id));
     items.retain(|i| i.item_id != item_id);
     save_items(&app, &items)
+}
+
+// ---------- Hoard's leftover link ----------
+// Hoard kept its own Plaid links (Keychain service local.hoard.app, plaid-items.json in its own folder),
+// and both outlive deleting the app. These let Clack find that link and remove it at Plaid so it stops billing.
+
+const HOARD: &str = "local.hoard.app";
+
+fn hoard_items_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let parent = dir.parent().ok_or("No app folder")?;
+    Ok(parent.join(HOARD).join("plaid-items.json"))
+}
+
+fn load_hoard_items(app: &tauri::AppHandle) -> Result<Vec<Item>, String> {
+    let p = hoard_items_path(app)?;
+    if !p.exists() {
+        return Ok(vec![]);
+    }
+    let s = std::fs::read_to_string(p).map_err(|e| e.to_string())?;
+    Ok(serde_json::from_str(&s).unwrap_or_default())
+}
+
+#[tauri::command]
+pub fn plaid_hoard_items(app: tauri::AppHandle) -> Result<Vec<LinkedItem>, String> {
+    Ok(load_hoard_items(&app)?.into_iter().map(|i| LinkedItem { item_id: i.item_id, env: i.env, institution: i.institution }).collect())
+}
+
+/// Hoard's keys first (the link was made with them), then Clack's.
+fn hoard_keys(env: &str) -> Result<(String, String), String> {
+    let slot = if env == "production" { "plaid_secret_production" } else { "plaid_secret_sandbox" };
+    let id = crate::secrets::get_from(HOARD, "plaid_client_id");
+    let secret = crate::secrets::get_from(HOARD, slot).or_else(|| crate::secrets::get_from(HOARD, "plaid_secret"));
+    match (id, secret) {
+        (Some(i), Some(s)) => Ok((i, s)),
+        _ => keys(env),
+    }
+}
+
+#[tauri::command]
+pub async fn plaid_hoard_unlink(app: tauri::AppHandle, item_id: String) -> Result<(), String> {
+    let mut items = load_hoard_items(&app)?;
+    let Some(item) = items.iter().find(|i| i.item_id == item_id).cloned() else { return Ok(()) };
+    let token = crate::secrets::get_from(HOARD, &token_key(&item_id))
+        .ok_or("Clack couldn't read Hoard's saved link. If a Keychain window asked, choose Allow and try again.")?;
+    if let Err(e) = call_with(&item.env, "/item/remove", json!({ "access_token": token }), hoard_keys(&item.env)?).await {
+        if !(e.contains("ITEM_NOT_FOUND") || e.contains("INVALID_ACCESS_TOKEN")) {
+            return Err(format!("Plaid didn't remove Hoard's connection, so it's still linked: {e}"));
+        }
+    }
+    crate::secrets::remove_from(HOARD, &token_key(&item_id));
+    items.retain(|i| i.item_id != item_id);
+    std::fs::write(hoard_items_path(&app)?, serde_json::to_string_pretty(&items).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }

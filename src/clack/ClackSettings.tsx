@@ -261,21 +261,65 @@ function Banks() {
       {busy && <div className="muted small">Plaid opened in your browser. Pick your bank and sign in there, and Clack picks up the accounts when you finish.</div>}
       {err && <div className="answer no">{err}</div>}
       {mapping && <MapAccounts accounts={mapping} onClose={() => setMapping(null)} />}
-      {linked.length > 0 && (
-        <div className="card">
-          <h3>Linked</h3>
-          {linked.map((a) => (
-            <div className="li" key={a.id}><i className="kdot" style={{ background: metaFor(data, a).color }} /><span>{a.name}</span><span className="spacer" />
-              <button className="btn ghost" onClick={async () => {
-                const others = store.data.accounts.filter((x) => x.plaidItemId === a.plaidItemId);
-                if (others.length === 1 && a.plaidItemId) await plaid.unlink(a.plaidItemId).catch(() => {});
-                await store.saveAccount({ ...a, plaidAccountId: null, plaidItemId: null });
-              }}>Unlink</button>
-            </div>
-          ))}
-        </div>
-      )}
+      <Connections key={mapping ? 'm' : 'n'} />
       <div className="faint small">Clack keeps its own Plaid keys and bank links, separate from Hoard. Balances refresh while the app is open, as often as Plaid gets new data from your bank.</div>
+    </div>
+  );
+}
+
+interface Conn { id: string; env: string; name: string; hoard?: boolean }
+
+/** Each bank connection Clack holds, with the accounts it feeds. Disconnect removes it at Plaid, which stops Plaid billing for it. */
+function Connections() {
+  const data = useData();
+  const [items, setItems] = useState<Conn[] | null>(null);
+  const [ask, setAsk] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  const load = () => {
+    const of = (hoard: boolean) => (xs: { item_id: string; env: string; institution: string | null }[]) => xs.map((x) => ({ id: x.item_id, env: x.env, name: x.institution ?? 'Bank', hoard }));
+    if (isTauri) {
+      Promise.all([plaid.items().then(of(false)), plaid.hoardItems().then(of(true)).catch(() => [] as Conn[])]).then(([a, b]) => setItems([...a, ...b])).catch((e) => setErr(String(e)));
+    } else {
+      const ids = [...new Set(data.accounts.map((a) => a.plaidItemId).filter((x): x is string => !!x))];
+      const demo: Conn[] = localStorage.getItem('clack-demo-hoard') ? [{ id: 'hoard_demo', env: 'production', name: 'Gesa Credit Union', hoard: true }] : [];
+      setItems([...ids.map((id) => ({ id, env: data.settings.plaidEnv, name: 'Gesa Credit Union' })), ...demo]);
+    }
+  };
+  useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!items) return null;
+  if (!items.length) return <div className="faint small">No bank connections yet.</div>;
+  const disconnect = async (c: Conn) => {
+    setBusy(c.id); setErr('');
+    try {
+      if (isTauri) await (c.hoard ? plaid.hoardUnlink(c.id) : plaid.unlink(c.id));
+      for (const a of store.data.accounts.filter((x) => x.plaidItemId === c.id)) await store.saveAccount({ ...a, plaidAccountId: null, plaidItemId: null });
+      setAsk(null); load();
+    } catch (e) { setErr(String(e).replace(/^Error:\s*/, '')); } finally { setBusy(null); }
+  };
+  return (
+    <div className="card conns">
+      <h3>Bank connections</h3>
+      {items.map((c) => {
+        const accts = c.hoard ? [] : sorted(data.accounts).filter((a) => a.plaidItemId === c.id);
+        return (
+          <div className="conn" key={c.id}>
+            <div className="conn-head">
+              <div className="conn-name"><b>{c.name}</b><span className="faint small">{c.env === 'production' ? 'Production' : 'Sandbox'} · {c.hoard ? 'left behind by Hoard, still billed' : accts.length ? `${accts.length} ${accts.length === 1 ? 'account' : 'accounts'}` : 'no accounts matched'}</span></div>
+              <span className="spacer" />
+              {ask === c.id ? (
+                <>
+                  <button className="btn" onClick={() => setAsk(null)} disabled={busy === c.id}>Keep</button>
+                  <button className="btn danger" onClick={() => disconnect(c)} disabled={busy === c.id}>{busy === c.id ? 'Removing…' : 'Disconnect'}</button>
+                </>
+              ) : <button className="btn ghost" onClick={() => setAsk(c.id)}>Disconnect</button>}
+            </div>
+            {ask === c.id && <div className="muted small">This removes the connection at Plaid, so Plaid stops billing for it. Balances you already have stay, and you can link the bank again later.</div>}
+            {accts.length > 0 && <div className="conn-accts">{accts.map((a) => <span key={a.id} className="conn-acct"><i className="kdot" style={{ background: metaFor(data, a).color }} />{nick(data, a)}</span>)}</div>}
+          </div>
+        );
+      })}
+      {err && <div className="answer no">{err}</div>}
     </div>
   );
 }

@@ -48,6 +48,11 @@ export const plaid = {
   commit: (cursors: PlaidCursor[]) => invoke<void>('plaid_commit', { cursors }),
   resetCursor: (itemId: string) => invoke<void>('plaid_reset_cursor', { itemId }),
   unlink: (itemId: string) => invoke<void>('plaid_unlink', { itemId }),
+  /** Every bank connection the app holds, matched to accounts or not. */
+  items: () => invoke<{ item_id: string; env: string; institution: string | null }[]>('plaid_items'),
+  /** Connections the old Hoard app left behind on this Mac. */
+  hoardItems: () => invoke<{ item_id: string; env: string; institution: string | null }[]>('plaid_hoard_items'),
+  hoardUnlink: (itemId: string) => invoke<void>('plaid_hoard_unlink', { itemId }),
 };
 
 export async function dbPath(): Promise<string> {

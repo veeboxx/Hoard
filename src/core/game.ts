@@ -74,11 +74,12 @@ export interface MissionLook {
 }
 
 export function missionTitle(m: Mission): string {
-  const until = m.endDow >= 7 ? 'this week' : `until ${weekdayName(m.endDow)}`;
-  if (m.kind === 'save') return `Stash ${fmt(m.goalCents ?? 0)} ${m.endDow >= 7 ? 'this week' : `by ${weekdayName(m.endDow)}`}`;
+  // Missions already sit under "this week", so a week-long one needs no end in its name.
+  const until = m.endDow >= 7 ? '' : ` until ${weekdayName(m.endDow)}`;
+  if (m.kind === 'save') return `Stash ${fmt(m.goalCents ?? 0)}${m.endDow >= 7 ? '' : ` by ${weekdayName(m.endDow)}`}`;
   const cat = m.category || 'Eating out';
-  if (!m.capCents) return `No ${cat.toLowerCase()} ${until}`;
-  return `${cat} under ${fmt(m.capCents)} ${until}`;
+  if (!m.capCents) return `No ${cat.toLowerCase()}${until}`;
+  return `${cat} under ${fmt(m.capCents)}${until}`;
 }
 
 function capSpend(data: BudgetData, category: string, from: Day, to: Day): Cents {

@@ -318,6 +318,9 @@ pub fn run() {
             plaid::plaid_commit,
             plaid::plaid_reset_cursor,
             plaid::plaid_unlink,
+            plaid::plaid_items,
+            plaid::plaid_hoard_items,
+            plaid::plaid_hoard_unlink,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Hoard");

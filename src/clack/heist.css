@@ -368,3 +368,169 @@ button.schip:active { transform: scale(1.04, .93); }
 .heist-right.cols .hbadge { --sz: clamp(40px, min(calc(var(--h) * .55), 7.5cqw), 96px); }
 .heist-right.cols .hsync { grid-column: 1 / -1; justify-self: end; }
 .heist .field > .seg { align-self: flex-start; }
+
+/* ======================================================================
+   Premium pass: one green accent, a softer sky, quiet labels in the system font,
+   Pricedown only on the big numbers, finer glass with grain, more room.
+   ====================================================================== */
+:root.clack .heist {
+  --accent: #14995c; --accent-2: #2fbf7c; --accent-soft: rgba(20, 153, 92, .14); --accent-fill: var(--accent);
+  --hot: var(--accent); --hot-2: var(--accent-2);
+  --ink: #23172b; --ink-2: #4e4257; --ink-3: #7d7186;
+  --focus: rgba(20, 153, 92, .4);
+  --ui-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Figtree', system-ui, sans-serif;
+  --gap: clamp(16px, 2vw, 30px);
+  --pad: clamp(22px, 3vw, 52px);
+  --glass-r: 26px;
+  font-family: var(--ui-font);
+}
+
+/* The sky, toned down so the numbers lead */
+.heist .backdrop svg { filter: saturate(.62) brightness(1.04); }
+.heist .backdrop::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(250, 247, 245, .34), rgba(250, 247, 245, .22)); }
+.heist.bd-on-dusk .backdrop::before { background: linear-gradient(180deg, rgba(24, 18, 36, .16), rgba(250, 247, 245, .18)); }
+.heist .backdrop::after { z-index: 2; }
+
+/* Finer glass: a hairline of light, a little grain, soft shadows, no solid border */
+.heist .glass {
+  border: 0;
+  background: linear-gradient(165deg, rgba(255, 255, 255, calc(var(--frost-a) + .2)), rgba(255, 255, 255, calc(var(--frost-a) + .08)));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .55),
+    inset 0 1px 0 rgba(255, 255, 255, .9),
+    0 1px 2px rgba(30, 18, 40, .04),
+    0 24px 60px -34px rgba(30, 18, 40, .28);
+  padding: clamp(18px, 2vw, 30px) clamp(20px, 2.2vw, 32px);
+}
+.heist .glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: .07; mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.heist .glass > * { position: relative; }
+.heist .glass-btn { border: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6), 0 10px 24px -14px rgba(30, 18, 40, .4); background: rgba(255, 255, 255, calc(var(--frost-a) + .18)); }
+
+/* Quiet labels */
+.heist .kick { font-family: var(--ui-font); font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ink-2); }
+.heist .kick.sub { font-size: 12px; color: var(--ink-3); }
+.heist .field > span, .heist .sheet-h { font-size: 12px; font-weight: 650; letter-spacing: 0; text-transform: none; color: var(--ink-2); }
+.heist .sheet-h { color: var(--ink); font-size: 13px; margin: 14px 0 -2px; }
+
+/* Header: a small mark and a calm line */
+.heist-head { padding: calc(var(--pad) + 6px) var(--pad) clamp(14px, 1.6vw, 24px); }
+.heist-head .brand { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.heist-head .stash-mark { flex: none; border-radius: 7px; box-shadow: 0 4px 10px -4px rgba(20, 100, 60, .5); }
+.heist-head .sm-word { font-family: 'Nunito', var(--ui-font); font-weight: 900; font-size: 17px; letter-spacing: -0.03em; color: var(--head-ink); text-shadow: var(--head-shadow); }
+.heist-head .date { font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: none; margin-left: 6px; padding-left: 10px; border-left: 1px solid currentColor; line-height: 1; opacity: .85; }
+.heist-head h1 { font-family: var(--ui-font); font-size: clamp(16px, 1.45vw, 21px); font-weight: 600; letter-spacing: -0.01em; }
+
+/* Big numbers stay in the number font; everything else reads in the system font */
+.th-name { font-family: var(--ui-font); font-weight: 750; letter-spacing: -0.025em; font-size: clamp(26px, 2.7vw, 42px); line-height: 1.08;
+  background: none; -webkit-text-fill-color: currentColor; color: var(--ink); animation: numPop 700ms var(--squish) both; }
+.th-sum { font-size: clamp(26px, 2.4vw, 40px); }
+.th-cap { font-weight: 600; letter-spacing: 0; color: var(--ink-3); }
+.obj-big { font-family: var(--ui-font); font-weight: 650; letter-spacing: -0.02em; color: var(--ink); line-height: 1.15; }
+.obj-big b { display: block; font-family: var(--num-font); font-weight: 400; letter-spacing: .01em; color: var(--accent); font-size: 1.9em; line-height: 1; margin-top: 4px; }
+.objective p { color: var(--ink-2); }
+.schip b { font-family: var(--ui-font); font-weight: 700; font-size: 15px; letter-spacing: -0.01em; }
+.schip b.n { font-family: var(--num-font); font-weight: 400; font-size: 19px; }
+.schip .sk { font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ink-3); }
+.heist .verdict .yn { font-family: var(--ui-font); font-weight: 750; font-size: 16px; letter-spacing: -0.01em; }
+.pd-tag { font-family: var(--ui-font); letter-spacing: .04em; font-weight: 750; text-transform: none; }
+.hlbl { font-family: var(--ui-font); }
+.hlbl b { font-weight: 700; letter-spacing: .02em; text-transform: none; }
+
+/* One accent: rings, bars, the next rung, controls */
+.hbadge .fill { stroke: var(--accent); filter: none; }
+.hbadge .track { stroke: rgba(35, 23, 43, .08); }
+.hbadge { background: radial-gradient(circle at 35% 28%, rgba(255, 255, 255, .96), rgba(255, 255, 255, .7) 65%, rgba(255, 255, 255, .55)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7), 0 14px 30px -18px rgba(30, 18, 40, .45); }
+.th-bar { height: 8px; background: rgba(35, 23, 43, .07); box-shadow: none; }
+.th-bar i { background: var(--accent); box-shadow: none; }
+.ladder::before, .ladder::after { height: 2px; top: 11px; }
+.ladder::after { background: var(--accent); }
+.ladder .rung { width: 24px; height: 24px; font-size: 11px; font-weight: 700; background: rgba(255, 255, 255, .8); box-shadow: inset 0 0 0 1px rgba(35, 23, 43, .12); }
+.ladder .got .rung { background: var(--accent); box-shadow: 0 0 0 3px rgba(255, 255, 255, .85); }
+.ladder .next .rung { color: var(--accent); box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px var(--accent-soft); }
+@keyframes nextPulse { 50% { box-shadow: 0 0 0 2px var(--accent), 0 0 0 9px rgba(20, 153, 92, 0); } }
+.ladder .rn { font-weight: 600; font-size: 12px; }
+.ladder .lock .rn { color: var(--ink-3); }
+.th-to { color: var(--ink-2); }
+.mbar { height: 5px; background: rgba(35, 23, 43, .07); }
+.mbar i, .mission.done .mbar i, .mission.passed .mbar i { background: var(--accent); }
+.mission.busted .mbar i { background: #c9773a; }
+.mpill { font-size: 11px; font-weight: 650; letter-spacing: 0; text-transform: none; }
+.mpill.on { background: var(--accent-soft); color: var(--accent); }
+.mpill.done, .mpill.passed { background: var(--accent); color: #fff; }
+.mpill.busted, .mpill.missed { background: rgba(201, 119, 58, .14); color: #a35a22; }
+.schip .sbar i { background: var(--accent); }
+.heist .btn.primary, .play-btn { background: var(--accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 8px 18px -10px rgba(20, 153, 92, .8); }
+.heist input[type="range"].slider { height: 6px; background: linear-gradient(90deg, var(--accent-2), var(--accent)); }
+.heist .chips button.on { background: var(--ink); }
+.stars svg.lit path { stroke-width: 1.6; filter: none; }
+.stars path { stroke: rgba(35, 23, 43, .28); stroke-width: 1.2; }
+.bd-pick button.on i { box-shadow: 0 0 0 2.5px #fff, 0 0 0 4.5px var(--accent), 0 8px 18px -8px rgba(30, 18, 40, .4); }
+
+/* Inner pieces: no outlines, just soft fills */
+.mission { background: rgba(255, 255, 255, .5); box-shadow: none; padding: 12px 14px; }
+.mission .mt { font-weight: 650; font-size: 14px; }
+.ml { font-size: 12.5px; }
+.heist .input, .heist select.input { border: 0; background: rgba(255, 255, 255, .72); box-shadow: inset 0 0 0 1px rgba(35, 23, 43, .07); }
+.heist .input:focus { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--accent-soft); }
+.heist .chips button { border: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7); background: rgba(255, 255, 255, .55); font-weight: 600; }
+.heist .btn { border: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .8), 0 6px 14px -10px rgba(30, 18, 40, .45); font-weight: 650; }
+.heist .verdict { background: rgba(255, 255, 255, .6); }
+.heist .verdict.yes { background: linear-gradient(135deg, rgba(20, 153, 92, .14), rgba(255, 255, 255, .6)); }
+.heist .verdict.no { background: linear-gradient(135deg, rgba(201, 119, 58, .16), rgba(255, 255, 255, .6)); }
+.set-group, .sound-row, .mission-edit, .heist .four-place, .heist .acct-edit { box-shadow: none; }
+.heist .four-place { box-shadow: inset 0 3px 0 var(--acc); }
+.heist .acct-edit { box-shadow: inset 3px 0 0 var(--acc); }
+
+/* Readout labels: lighter pills */
+.hlbl { background: rgba(255, 255, 255, calc(var(--frost-a) + .26)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6), 0 6px 14px -10px rgba(30, 18, 40, .35); }
+.hlbl em { font-weight: 500; }
+.hnum { --o: max(2px, calc(var(--fs) * .034)); }
+
+/* Room: cards breathe, the right column gets a margin of its own */
+.heist-body { grid-template-columns: minmax(0, 1.2fr) minmax(320px, 1fr); column-gap: clamp(24px, 3.4vw, 64px); }
+.heist-cards > .glass { gap: 14px; }
+.heist-cards.tall { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+.heist-cards.tall > .afford-card { grid-column: 2; grid-row: 1 / span 2; }
+.afford-card { display: flex; flex-direction: column; }
+.afford-card .cool-in { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid rgba(35, 23, 43, .07); min-height: 0; overflow-y: auto; scrollbar-width: none; flex: 1; }
+.heist-cards .afford { flex: none; overflow: visible; }
+.afford-card .wish { padding: 8px 0; }
+
+/* Compact strip */
+.heist-strip { gap: 8px; padding: 8px; }
+.schip { background: rgba(255, 255, 255, .5); padding: 8px 16px; }
+
+/* The Settings sheet follows the same quiet type */
+.heist .sheet { font-family: var(--ui-font); background: rgba(252, 250, 249, .96); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .8), 0 40px 100px -40px rgba(30, 18, 40, .5); }
+.heist .sheet-head h2 { font-weight: 750; }
+.heist .sheet-body > .seg:first-child { background: rgba(244, 241, 239, .97); }
+.heist input[type="checkbox"]:not(.plain):checked { background: var(--accent); }
+
+/* Bank connections */
+.conns { display: flex; flex-direction: column; gap: 10px; }
+.conn { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, .6); }
+.conn-head { display: flex; align-items: center; gap: 8px; }
+.conn-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.conn-accts { display: flex; flex-wrap: wrap; gap: 6px; }
+.conn-acct { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; padding: 3px 10px; border-radius: 99px; background: rgba(35, 23, 43, .05); }
+.heist .btn.danger { color: #b3261e; }
+.heist-cards .afford { height: auto; }
+.heist-cards.tall { grid-template-rows: auto minmax(0, 1fr); }
+.heist-cards.tall > .objective { container-type: inline-size; }
+.heist-head h1 { max-width: 74ch; }
+.mission .mt { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
+.mission .row { align-items: flex-start; }
+.heist .missions { gap: 8px; }
+.mission { padding: 10px 12px; gap: 5px; }
+@media (max-height: 840px) { .heist-cards.tall > .objective p { display: none; } }
+.heist-cards .missions { mask-image: linear-gradient(180deg, #000 calc(100% - 18px), transparent); -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 18px), transparent); padding-bottom: 14px; }
+.schip b.n { font-size: 21px; }
+.obj-big { font-size: clamp(19px, min(6cqw, 12cqh), 27px); }
+.obj-big b { font-size: clamp(34px, min(15cqw, 30cqh), 104px); margin-top: 6px; }
+
+/* Pop-overs and the Settings sheet sit over busy numbers, so they stay nearly solid */
+.heist .sheet { background: rgb(252, 250, 249); }
+.heist .strip-pop { background: rgb(252, 250, 249); }
+.heist .strip-pop > .glass { background: none; box-shadow: none; }
+.heist .strip-pop > .glass::before { display: none; }

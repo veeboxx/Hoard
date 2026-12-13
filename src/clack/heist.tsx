@@ -148,6 +148,20 @@ export function BackdropArt({ kind }: { kind: Backdrop }) {
   );
 }
 
+/** The StashMe mark: a rounded s with three speed lines running into its top curve, white on money green. */
+export function StashMark({ size = 24 }: { size?: number }) {
+  return (
+    <svg className="stash-mark" width={size} height={size} viewBox="0 0 100 100" aria-hidden>
+      <defs><linearGradient id="sm-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#4fd896" /><stop offset="1" stopColor="#139a5c" /></linearGradient></defs>
+      <rect width="100" height="100" rx="23" fill="url(#sm-bg)" />
+      <g transform="translate(2.9 -3.2) translate(50 50) skewX(-9) translate(-50 -50)" fill="none" stroke="#fff" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M71 40 C 65 30, 42 29, 39 41 C 36 53, 71 50, 70 63 C 69 77, 41 78, 33 67" strokeWidth="13.5" />
+        <path d="M24 35.5 H 42 M16 43.5 H 39 M22 51.5 H 41" strokeWidth="6" />
+      </g>
+    </svg>
+  );
+}
+
 // ---------- Pieces ----------
 
 const R = 34, C = 2 * Math.PI * R;
@@ -232,7 +246,6 @@ function TiersHero({ data, day }: { data: BudgetData; day: Day }) {
     <section className="glass tiers-hero">
       <div className="th-top">
         <span className="kick">Stash tiers</span>
-        <span className="th-src">counting {src}</span>
         <span className="spacer" />
         <button className="link" onClick={() => settings('tiers')}>Change</button>
       </div>
@@ -241,20 +254,19 @@ function TiersHero({ data, day }: { data: BudgetData; day: Day }) {
           <div className="th-cap">{now ? 'You made it to' : 'Next up'}</div>
           <div className="th-name" key={now?.name ?? 'none'}>{now ? now.name : t.list[0].name}</div>
         </div>
-        <div className="th-total"><div className="th-cap">Saved</div><div className="th-sum">{fmt(t.cents)}</div></div>
+        <div className="th-total" title={`Counting ${src}`}><div className="th-cap">Saved</div><div className="th-sum">{fmt(t.cents)}</div></div>
       </div>
       {t.next ? (
         <div className="th-progress">
           <div className="th-bar"><i style={{ width: `${Math.round(t.share * 100)}%` }} /></div>
-          <div className="th-to"><b>{fmt(t.next.cents - t.cents)}</b> to {t.next.name}, {Math.round(t.share * 100)}% of the way</div>
+          <div className="th-to"><b>{fmt(t.next.cents - t.cents)}</b> to {t.next.name}</div>
         </div>
       ) : <div className="th-to top">Top of the ladder. Every tier is yours.</div>}
       <ol className="ladder" style={{ ['--fill' as string]: fill, ['--n' as string]: t.list.length }}>
         {t.list.map((x, k) => (
-          <li key={`${x.name}-${k}`} className={k <= t.reached ? 'got' : k === t.reached + 1 ? 'next' : 'lock'}>
+          <li key={`${x.name}-${k}`} className={k <= t.reached ? 'got' : k === t.reached + 1 ? 'next' : 'lock'} title={`${x.name}: ${fmt(x.cents)}`}>
             <span className="rung">{k <= t.reached ? '✓' : k + 1}</span>
             <span className="rn">{x.name}</span>
-            <span className="ra">{fmt(x.cents)}</span>
           </li>
         ))}
       </ol>
@@ -264,25 +276,15 @@ function TiersHero({ data, day }: { data: BudgetData; day: Day }) {
 
 function Objective({ data, day }: { data: BudgetData; day: Day }) {
   const r = todaysRoom(data, day);
-  const b = billsLeft(data, day);
-  const s = savingsHealth(data, day);
   return (
     <section className="glass objective">
       <div className="kick">Today</div>
       {r && r.counted.length ? (
         <>
           <div className="obj-big">Keep today under <b>{fmtExact(r.perDayCents)}</b></div>
-          <p>{r.counted.map((l) => nick(data, l.account)).join(' and ')}, spread over {r.days} {r.days === 1 ? 'day' : 'days'} until money comes in around {shortDay(r.next)}.</p>
+          <p title={`From ${r.counted.map((l) => nick(data, l.account)).join(' and ')}`}>{r.days} {r.days === 1 ? 'day' : 'days'} until money comes in around {shortDay(r.next)}.</p>
         </>
       ) : <p>Mark an account as Spending and today's limit shows up here.</p>}
-      <div className="obj-lines">
-        {b && b.balanceCents !== null && (
-          <div className="obj-line"><i style={{ background: SLOT_COLOR.main }} />
-            {b.due.length === 0 ? <span>Every bill this month is paid.</span> : <span><b>{fmt(b.dueCents)}</b> in bills still due, {b.cushionCents! >= 0 ? `${fmt(b.cushionCents!)} to spare` : `${fmt(-b.cushionCents!)} short`}.</span>}
-          </div>
-        )}
-        {s && s.months !== null && <div className="obj-line"><i style={{ background: SLOT_COLOR.savings }} /><span>Savings cover about <b>{monthsText(s.months)}</b> of costs.</span></div>}
-      </div>
     </section>
   );
 }
@@ -351,7 +353,7 @@ function Readouts({ data, day, heatOn, cols = 1 }: { data: BudgetData; day: Day;
   const rows = Math.ceil(main.length / cols) + Math.ceil(others.length / cols) * 0.62 + (heat ? 0.5 : 0) + (lastSync ? 0.25 : 0);
   return (
     <div className={`heist-right ${cols > 1 ? 'cols' : ''}`} style={{ ['--rows' as string]: Math.max(rows, cols > 1 ? 2 : 3) }}>
-      {heat && <div className="hheat"><Stars n={heat.stars} title={heatLine(heat)} /><div className="hheat-line">{heatLine(heat)}</div></div>}
+      {heat && <div className="hheat"><Stars n={heat.stars} title={heatLine(heat)} /></div>}
       {main.map((slot) => <Readout key={slot} data={data} day={day} l={liveAccount(data, four[slot]!, day)} slot={slot} />)}
       {others.map((l) => <Readout key={l.account.id} data={data} day={day} l={l} slot={null} small />)}
       {lastSync && <div className="hsync">Updated {ago(lastSync)}</div>}
@@ -370,7 +372,7 @@ function Strip({ data, day, hud }: { data: BudgetData; day: Day; hud: HudToggles
   return (
     <div className="heist-strip-wrap">
       <div className="glass heist-strip">
-        {r && r.counted.length > 0 && <div className="schip"><span className="sk">Today</span><b>{fmtExact(r.perDayCents)}</b></div>}
+        {r && r.counted.length > 0 && <div className="schip"><span className="sk">Today</span><b className="n">{fmtExact(r.perDayCents)}</b></div>}
         {t && <button className={`schip ${open === 'tiers' ? 'on' : ''}`} onClick={() => toggle('tiers')}><span className="sk">Tier</span><b>{t.reached >= 0 ? t.list[t.reached].name : 'None yet'}</b>{t.next && <span className="sbar"><i style={{ width: `${Math.round(t.share * 100)}%` }} /></span>}</button>}
         {heat && <div className="schip"><Stars n={heat.stars} title={heatLine(heat)} /></div>}
         {looks.length > 0 && <button className={`schip ${open === 'missions' ? 'on' : ''}`} onClick={() => toggle('missions')}><span className="sk">Missions</span><b>{live} of {looks.length}</b></button>}
@@ -402,17 +404,25 @@ export function HeistView({ data, day }: { data: BudgetData; day: Day }) {
   }
   const cards: ReactNode[] = [
     <Objective key="obj" data={data} day={day} />,
-    <section key="afford" className="glass afford-card"><div className="kick">Can I afford it?</div><Afford data={data} size="l" /></section>,
   ];
   if (hud.missions) cards.push(<section key="missions" className="glass missions-card"><div className="kick">Missions this week</div><Missions data={data} day={day} /></section>);
-  if (hasWishes) cards.push(<section key="cool" className="glass wish-card"><div className="kick">Cooling down</div><Wishes data={data} size="m" /></section>);
-  // Four cards sit two by two. Two or three share a row, except with nothing above them, where two stack so each gets the full width.
-  const cols = cards.length === 4 ? 2 : cards.length <= 2 && !hud.tiers ? 1 : cards.length;
+  // Can I afford it carries the cooldown list under it, so the two read as one tool.
+  const afford = (
+    <section key="afford" className="glass afford-card">
+      <div className="kick">Can I afford it?</div>
+      <Afford data={data} size="l" />
+      {hasWishes && <div className="cool-in"><div className="kick sub">Cooling down</div><Wishes data={data} size="m" /></div>}
+    </section>
+  );
+  // With two cards on the left, Can I afford it takes the right column at full height.
+  const tall = cards.length === 2;
+  cards.push(afford);
+  const cols = tall ? 2 : cards.length <= 2 && !hud.tiers ? 1 : 2;
   return (
     <div className={`heist-body ${hud.tiers ? 'with-tiers' : ''}`}>
       <div className="heist-left">
         {hud.tiers && <TiersHero data={data} day={day} />}
-        <div className="heist-cards" style={{ ['--cols' as string]: cols, ['--crow' as string]: Math.ceil(cards.length / cols) }}>{cards}</div>
+        <div className={`heist-cards ${tall ? 'tall' : ''}`} style={{ ['--cols' as string]: cols, ['--crow' as string]: tall ? 2 : Math.ceil(cards.length / cols) }}>{cards}</div>
       </div>
       <Readouts data={data} day={day} heatOn={hud.heat} />
     </div>

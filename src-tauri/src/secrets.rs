@@ -14,6 +14,17 @@ pub fn get(name: &str) -> Option<String> {
     entry(name).ok()?.get_password().ok().filter(|s| !s.is_empty())
 }
 
+/// Read a secret another of Daisy's apps saved (Hoard's leftover Plaid link). macOS may ask once before allowing it.
+pub fn get_from(service: &str, name: &str) -> Option<String> {
+    keyring::Entry::new(service, name).ok()?.get_password().ok().filter(|s| !s.is_empty())
+}
+
+pub fn remove_from(service: &str, name: &str) {
+    if let Ok(e) = keyring::Entry::new(service, name) {
+        let _ = e.delete_credential();
+    }
+}
+
 pub fn put(name: &str, value: &str) -> Result<(), String> {
     entry(name)?.set_password(value).map_err(|e| e.to_string())
 }
