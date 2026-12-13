@@ -51,7 +51,7 @@ pub async fn secret_set(name: String, value: String) -> Result<(), String> {
     match entry(&name)?.get_password() {
         Ok(v) if v == value => Ok(()),
         Ok(_) => Err("The Keychain kept an older value. Try Remove, then Save again.".into()),
-        Err(e) => Err(format!("Saved, but the Keychain won't let Clack read it back: {e}. If a Keychain window asked, choose Always Allow.")),
+        Err(e) => Err(format!("Saved, but the Keychain won't let StashMe read it back: {e}. If a Keychain window asked, choose Always Allow.")),
     }
 }
 

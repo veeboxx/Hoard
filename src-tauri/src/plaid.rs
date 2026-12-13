@@ -417,7 +417,7 @@ pub async fn plaid_hoard_unlink(app: tauri::AppHandle, item_id: String) -> Resul
     let mut items = load_hoard_items(&app)?;
     let Some(item) = items.iter().find(|i| i.item_id == item_id).cloned() else { return Ok(()) };
     let token = crate::secrets::get_from(HOARD, &token_key(&item_id))
-        .ok_or("Clack couldn't read Hoard's saved link. If a Keychain window asked, choose Allow and try again.")?;
+        .ok_or("StashMe couldn't read Hoard's saved link. If a Keychain window asked, choose Allow and try again.")?;
     if let Err(e) = call_with(&item.env, "/item/remove", json!({ "access_token": token }), hoard_keys(&item.env)?).await {
         if !(e.contains("ITEM_NOT_FOUND") || e.contains("INVALID_ACCESS_TOKEN")) {
             return Err(format!("Plaid didn't remove Hoard's connection, so it's still linked: {e}"));

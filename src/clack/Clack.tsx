@@ -173,7 +173,7 @@ export function ClackApp() {
     return () => { un.then((f) => f()); window.removeEventListener('keydown', key); };
   }, [syncNow, showToast]);
 
-  if (!store.ready) return <div className="welcome muted">Opening Clack…</div>;
+  if (!store.ready) return <div className="welcome muted">Opening StashMe…</div>;
   if (store.error) return <div className="welcome"><h1>Something's off</h1><p>{store.error}</p></div>;
 
   const frost = Math.max(0, Math.min(100, data.settings.frost ?? 60));
@@ -189,7 +189,7 @@ export function ClackApp() {
           <header className="clack-head heist-head" data-tauri-drag-region>
             <div className="clack-title" data-tauri-drag-region>
               <div className="brand" data-tauri-drag-region><StashMark /><span className="sm-word">stashme</span><span className="date">{longDay(day)}</span></div>
-              <h1 data-tauri-drag-region key={healthLine(data, day)}>{data.accounts.length ? healthLine(data, day) : 'Welcome to Clack.'}</h1>
+              <h1 data-tauri-drag-region key={healthLine(data, day)}>{data.accounts.length ? healthLine(data, day) : 'Welcome to StashMe.'}</h1>
             </div>
             <div className="clack-tools">
               {linked && <button className="icon-btn glass-btn" title="Refresh banks (⌘R)" onClick={() => syncNow(false)} disabled={syncing}><Icon name="refresh" className={syncing ? 'spin' : ''} /></button>}
@@ -212,7 +212,7 @@ function Welcome({ onLink, onAccounts }: { onLink: () => void; onAccounts: () =>
   return (
     <div className="welcome clack-welcome">
       <h1>Your money at a glance</h1>
-      <p>Link a bank and Clack shows live balances, what you can spend today, bills still to come and how long your savings would last. </p>
+      <p>Link a bank and StashMe shows live balances, what you can spend today, bills still to come and how long your savings would last. </p>
       <div className="row"><button className="btn primary" onClick={onLink}>Link a bank</button><button className="btn" onClick={onAccounts}>Add accounts by hand</button></div>
       <form className="row" style={{ marginTop: 14 }} onSubmit={async (e) => { e.preventDefault(); if (name.trim()) { await addAccount(name.trim(), 'spending'); setName(''); } }}>
         <input className="input" style={{ maxWidth: 240 }} placeholder="Or name one spending account" value={name} onChange={(e) => setName(e.target.value)} />

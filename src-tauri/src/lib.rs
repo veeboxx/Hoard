@@ -184,8 +184,8 @@ fn set_menu_bar_room(app: tauri::AppHandle, title: Option<String>, tooltip: Opti
         tray.set_tooltip(tooltip.as_deref()).map_err(|e| e.to_string())?;
         return Ok(());
     }
-    let open = MenuItemBuilder::with_id("tray_open", "Open Clack").build(&app).map_err(|e| e.to_string())?;
-    let quit = MenuItemBuilder::with_id("tray_quit", "Quit Clack").build(&app).map_err(|e| e.to_string())?;
+    let open = MenuItemBuilder::with_id("tray_open", "Open StashMe").build(&app).map_err(|e| e.to_string())?;
+    let quit = MenuItemBuilder::with_id("tray_quit", "Quit StashMe").build(&app).map_err(|e| e.to_string())?;
     let menu = MenuBuilder::new(&app).item(&open).separator().item(&quit).build().map_err(|e| e.to_string())?;
     let mut b = TrayIconBuilder::with_id(ID).title(&title).menu(&menu).on_menu_event(|app, event| match event.id().as_ref() {
         "tray_open" => {
@@ -213,8 +213,8 @@ fn menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> 
             None => b.build(app),
         }
     };
-    let app_menu = SubmenuBuilder::new(app, "Clack")
-        .item(&PredefinedMenuItem::about(app, Some("About Clack"), None)?)
+    let app_menu = SubmenuBuilder::new(app, "StashMe")
+        .item(&PredefinedMenuItem::about(app, Some("About StashMe"), None)?)
         .separator()
         .item(&item("settings", "Settings…", Some("Cmd+,"))?)
         .separator()

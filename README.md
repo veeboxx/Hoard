@@ -21,7 +21,7 @@ A Mac app for the four-account method: Main, Living, Fun and Savings. It tells y
    npm run app
    ```
    The first build takes several minutes while Rust compiles.
-5. Open `src-tauri/target/release/bundle/dmg/`, double-click the `.dmg`, and drag **Hoard** into Applications.
+5. Open `src-tauri/target/release/bundle/dmg/`, double-click the `.dmg` (named like `StashMe_0.1.0_aarch64.dmg`), and drag **StashMe** into Applications. It installs beside Hoard and doesn't replace it. If the DMG step fails, the finished app is also at `src-tauri/target/release/bundle/macos/StashMe.app`, which you can drag into Applications directly.
 6. The app isn't signed with an Apple developer certificate, so the first time, right-click it in Applications and choose **Open**, then **Open** again. If macOS still blocks it, go to System Settings > Privacy & Security and choose **Open Anyway**.
 
 To try changes without building a DMG, `npm run tauri dev` opens the app with live reload. `npm run dev` runs the screens in a browser with sample data kept in the browser only.

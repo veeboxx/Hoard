@@ -258,11 +258,11 @@ function Banks() {
         {linked.length > 0 && <button className="btn" onClick={syncNow}>Refresh now</button>}
         {!isTauri && <span className="faint small">Bank linking works in the Mac app.</span>}
       </div>
-      {busy && <div className="muted small">Plaid opened in your browser. Pick your bank and sign in there, and Clack picks up the accounts when you finish.</div>}
+      {busy && <div className="muted small">Plaid opened in your browser. Pick your bank and sign in there, and StashMe picks up the accounts when you finish.</div>}
       {err && <div className="answer no">{err}</div>}
       {mapping && <MapAccounts accounts={mapping} onClose={() => setMapping(null)} />}
       <Connections key={mapping ? 'm' : 'n'} />
-      <div className="faint small">Clack keeps its own Plaid keys and bank links, separate from Hoard. Balances refresh while the app is open, as often as Plaid gets new data from your bank.</div>
+      <div className="faint small">StashMe keeps its own Plaid keys and bank links, separate from Hoard. Balances refresh while the app is open, as often as Plaid gets new data from your bank.</div>
     </div>
   );
 }
