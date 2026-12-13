@@ -534,3 +534,18 @@ button.schip:active { transform: scale(1.04, .93); }
 .heist .strip-pop { background: rgb(252, 250, 249); }
 .heist .strip-pop > .glass { background: none; box-shadow: none; }
 .heist .strip-pop > .glass::before { display: none; }
+
+/* Account style: labeled ring, tile icon or color dot */
+.hbadge.none { background: none; box-shadow: none; }
+.hpct { position: relative; display: grid; justify-items: center; line-height: 1; font-family: var(--ui-font); color: var(--ink); }
+.hpct b { font-size: calc(var(--sz) * .25); font-weight: 750; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.hpct small { font-size: max(9px, calc(var(--sz) * .135)); font-weight: 600; color: var(--ink-2); margin-top: calc(var(--sz) * .03); white-space: nowrap; }
+.hrow.small .hpct small { display: none; }
+.htile { --sz: clamp(40px, min(calc(var(--h) * .56), 13cqw), 88px); width: var(--sz); height: var(--sz); flex: none; display: grid; place-items: center; border-radius: calc(var(--sz) * .28);
+  background: linear-gradient(160deg, rgba(255, 255, 255, .97), color-mix(in srgb, var(--k) 10%, rgba(255, 255, 255, .82)));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .8), 0 14px 28px -18px rgba(30, 18, 40, .5); animation: numPop 640ms var(--squish) both; }
+.hrow.small .htile { --sz: clamp(30px, min(calc(var(--h) * .52), 9cqw), 56px); }
+.heist-right.cols .htile { --sz: clamp(36px, min(calc(var(--h) * .5), 6.5cqw), 84px); }
+.htile .hglyph { width: 50%; height: 50%; color: color-mix(in srgb, var(--k) 62%, #23172b); }
+.htile .hglyph :is(path, circle, rect, ellipse) { stroke-width: 2.1px; }
+.hdot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; background: color-mix(in srgb, var(--k) 82%, #23172b); margin-right: 5px; align-self: center; flex: none; }

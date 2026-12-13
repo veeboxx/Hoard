@@ -8,7 +8,7 @@ import {
   FOUR_SLOTS, billsLeft, fourAccounts, liveAccount, liveAccounts, monthsText, nick, savingsHealth, tierLook, todaysRoom,
   type LiveAccount,
 } from '../core/live';
-import type { Account, AcctIcon, Backdrop, BudgetData, FourSlot, HudToggles } from '../core/types';
+import type { Account, AcctIcon, AcctStyle, Backdrop, BudgetData, FourSlot, HudToggles } from '../core/types';
 import { heatLevel, heatLine, missionLook, type MissionLook } from '../core/game';
 import { DEFAULT_SETTINGS } from '../core/types';
 import { useClack } from './ctx';
@@ -17,8 +17,8 @@ import { Afford, Wishes, ago } from './tiles';
 // ---------- Icons, all drawn for Clack ----------
 
 const GLYPHS: Record<AcctIcon, ReactNode> = {
-  vault: <><rect x="3" y="4" width="18" height="15" rx="2.6" /><circle cx="12" cy="11.5" r="4" /><path d="M12 7.5v1.5M12 14v1.5M8 11.5h1.5M14.5 11.5H16" /><path d="M6.5 19v1.5M17.5 19v1.5" /></>,
-  cash: <><rect x="2.5" y="7.5" width="16" height="10" rx="1.8" /><path d="M5.5 4.5h16v10" /><circle cx="10.5" cy="12.5" r="2.4" /><path d="M5.5 10.5v.01M15.5 14.5v.01" /></>,
+  vault: <><rect x="3.5" y="4" width="17" height="15" rx="3" /><circle cx="12" cy="11.5" r="3.6" /><path d="M12 9.2v1M12 12.8v1M6.5 19v1.5M17.5 19v1.5" /></>,
+  cash: <><rect x="2.5" y="6.5" width="19" height="11" rx="2.5" /><circle cx="12" cy="12" r="2.6" /><path d="M6 12h.01M18 12h.01" /></>,
   house: <><path d="M3.5 11.2 12 4l8.5 7.2" /><path d="M5.8 9.6V20h12.4V9.6" /><path d="M10 20v-5.4h4V20" /></>,
   wallet: <><path d="M18.5 7.5V6a1.5 1.5 0 0 0-1.5-1.5H5.5A2.5 2.5 0 0 0 3 7v11a2 2 0 0 0 2 2h14.5a1.5 1.5 0 0 0 1.5-1.5v-9A1.5 1.5 0 0 0 19.5 8H5.5" /><path d="M21 12h-4a2 2 0 0 0 0 4h4" /></>,
   cocktail: <><path d="M4 4.5h16l-8 9z" /><path d="M12 13.5V20M8 20h8" /><path d="M14.5 4.5 17 2" /><circle cx="10" cy="7.5" r=".6" /></>,
@@ -166,34 +166,40 @@ export function StashMark({ size = 24 }: { size?: number }) {
 
 const R = 34, C = 2 * Math.PI * R;
 
-function Badge({ icon, share, color, size = 'l' }: { icon: AcctIcon; share: number; color: string; size?: 'l' | 's' }) {
-  const s = Math.max(0, Math.min(1, share));
+function Badge({ icon, info, color, style, size = 'l' }: { icon: AcctIcon; info: ReadoutInfo; color: string; style: AcctStyle; size?: 'l' | 's' }) {
+  if (style === 'tile') {
+    return <div className={`htile ${size}`} style={{ ['--k' as string]: color }}><Glyph name={icon} className="hglyph" /></div>;
+  }
+  // The ring only shows where it measures something, with the percent and what it means inside.
+  if (!info.word) return <div className={`hbadge ${size} none`} aria-hidden />;
+  const s = Math.max(0, Math.min(1, info.share));
   return (
-    <div className={`hbadge ${size}`} style={{ ['--ring' as string]: color }}>
+    <div className={`hbadge ${size}`} title={`${Math.round(s * 100)}% ${info.word}`}>
       <svg viewBox="0 0 80 80" aria-hidden>
         <circle cx="40" cy="40" r={R} className="track" />
         <circle cx="40" cy="40" r={R} className="fill" strokeDasharray={`${Math.max(0.001, s * C)} ${C}`} transform="rotate(-90 40 40)" />
       </svg>
-      <Glyph name={icon} className="hglyph" />
+      <div className="hpct"><b>{Math.round(s * 100)}%</b><small>{info.word}</small></div>
     </div>
   );
 }
 
-interface ReadoutInfo { share: number; sub: string }
+/** word says what the ring measures; no word means the ring has nothing to show. */
+interface ReadoutInfo { share: number; sub: string; word?: string }
 
 function readout(data: BudgetData, day: Day, l: LiveAccount): ReadoutInfo {
   const c = l.cents;
   if (c === null) return { share: 0, sub: 'not linked yet' };
   if (l.meta.kind === 'spending') {
     const start = l.refill?.startCents ?? null;
-    if (start && start > 0) return { share: c / start, sub: `of ${fmt(start)}${l.refill?.last ? ` since ${shortDay(l.refill.last)}` : ''}` };
+    if (start && start > 0) return { share: c / start, word: 'left', sub: `left of ${fmt(start)}${l.refill?.last ? ` since ${shortDay(l.refill.last)}` : ''}` };
     return { share: 1, sub: `until about ${shortDay(l.refill?.next ?? day)}` };
   }
   if (l.meta.kind === 'bills') {
     const b = billsLeft(data, day);
     if (b && b.dueCents > 0) {
       const spare = c - b.dueCents;
-      return { share: c > 0 ? Math.max(0, spare) / c : 0, sub: spare >= 0 ? `${fmt(spare)} after bills` : `${fmt(-spare)} short for bills` };
+      return { share: c > 0 ? Math.max(0, spare) / c : 0, word: 'spare', sub: spare >= 0 ? `${fmt(spare)} spare after bills` : `${fmt(-spare)} short for bills` };
     }
     return { share: 1, sub: 'bills all paid' };
   }
@@ -204,7 +210,7 @@ function readout(data: BudgetData, day: Day, l: LiveAccount): ReadoutInfo {
     const parts: string[] = [];
     if (counted && t?.next) parts.push(`${fmt(t.next.cents - t.cents)} to ${t.next.name}`);
     else if (s?.months != null) parts.push(`covers about ${monthsText(s.months)}`);
-    return { share: counted && t ? t.share : 1, sub: parts.join(' · ') };
+    return { share: counted && t ? t.share : 1, word: counted && t?.next ? 'to tier' : undefined, sub: parts.join(' · ') };
   }
   return { share: 1, sub: '' };
 }
@@ -213,13 +219,14 @@ function Readout({ data, day, l, slot, small }: { data: BudgetData; day: Day; l:
   const info = readout(data, day, l);
   const color = slot ? SLOT_COLOR[slot] : l.meta.color;
   const neg = (l.cents ?? 0) < 0;
+  const style: AcctStyle = data.settings.acctStyle ?? 'ring';
   return (
     <div className={`hrow ${small ? 'small' : ''}`}>
       <div className="htxt">
         <div className={`hnum ${neg ? 'neg' : ''}`} key={l.cents ?? 'x'}>{l.cents === null ? '—' : fmt(l.cents)}</div>
-        <div className="hlbl"><b>{nick(data, l.account)}</b>{info.sub && <em> · {info.sub}</em>}</div>
+        <div className="hlbl">{style === 'dot' && <i className="hdot" style={{ ['--k' as string]: color }} />}<b>{nick(data, l.account)}</b>{info.sub && <em> · {info.sub}</em>}</div>
       </div>
-      <Badge icon={iconFor(data, l.account, slot)} share={info.share} color={color} size={small ? 's' : 'l'} />
+      {style !== 'dot' && <Badge icon={iconFor(data, l.account, slot)} info={info} color={color} style={style} size={small ? 's' : 'l'} />}
     </div>
   );
 }

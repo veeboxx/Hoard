@@ -186,6 +186,8 @@ export interface Settings {
   backdrop: Backdrop;
   /** Clack: how frosted the glass panels are, 0 (clear) to 100 (milky). */
   frost: number;
+  /** Clack: how each account shows beside its number: a labeled ring, a tile icon, or just a color dot. */
+  acctStyle?: AcctStyle;
   /** Clack: the savings tiers. */
   tiers: TierSettings;
   /** Clack: which game pieces show on the StashMe screen. */
@@ -206,6 +208,7 @@ export type TileDisplay = 'number' | 'ring' | 'bar' | 'line';
 export type TileFont = 'clean' | 'round' | 'serif' | 'mono';
 export interface TileStyle { display?: TileDisplay; font?: TileFont; scale?: 's' | 'm' | 'l' }
 export type Backdrop = 'dusk' | 'beach' | 'coral' | 'lagoon' | 'lilac';
+export type AcctStyle = 'ring' | 'tile' | 'dot';
 export type AcctIcon = 'vault' | 'cash' | 'house' | 'wallet' | 'cocktail' | 'coins' | 'gem' | 'plane' | 'bag' | 'card' | 'stash';
 export interface Tier { name: string; cents: Cents }
 /** Which preset the tiers come from ('custom' once you rename or change one), and which accounts they add up. An empty list means every savings account. */
