@@ -8,7 +8,7 @@ import {
   FOUR_SLOTS, billsLeft, fourAccounts, liveAccount, liveAccounts, monthsText, nick, savingsHealth, tierLook, todaysRoom,
   type LiveAccount,
 } from '../core/live';
-import type { Account, AcctIcon, AcctStyle, Backdrop, BudgetData, FourSlot, HudToggles } from '../core/types';
+import type { Account, AcctIcon, AcctStyle, Backdrop, BudgetData, FourSlot, HudToggles, TierStyle } from '../core/types';
 import { heatLevel, heatLine, missionLook, type MissionLook } from '../core/game';
 import { DEFAULT_SETTINGS } from '../core/types';
 import { useClack } from './ctx';
@@ -249,8 +249,9 @@ function TiersHero({ data, day }: { data: BudgetData; day: Day }) {
   const lastIdx = t.list.length - 1;
   // Where the fill on the ladder ends: whole steps reached, plus the share of the way to the next.
   const fill = lastIdx > 0 ? Math.min(1, (Math.max(0, t.reached) + (t.reached >= 0 ? t.share : 0)) / lastIdx) : 1;
+  const style: TierStyle = data.settings.tierStyle ?? 'plain';
   return (
-    <section className="glass tiers-hero">
+    <section className={`glass tiers-hero tier-${style}`}>
       <div className="th-top">
         <span className="kick">Stash tiers</span>
         <span className="spacer" />
@@ -263,21 +264,92 @@ function TiersHero({ data, day }: { data: BudgetData; day: Day }) {
         </div>
         <div className="th-total" title={`Counting ${src}`}><div className="th-cap">Saved</div><div className="th-sum">{fmt(t.cents)}</div></div>
       </div>
+      {style === 'plain' && <PlainLadder t={t} fill={fill} />}
+      {style === 'meter' && <VaultMeter t={t} />}
+      {style === 'board' && <LootBoard t={t} />}
+    </section>
+  );
+}
+
+type Tiers = NonNullable<ReturnType<typeof tierLook>>;
+const tierState = (t: Tiers, k: number) => (k <= t.reached ? 'got' : k === t.reached + 1 ? 'next' : 'lock');
+const toGo = (t: Tiers) => (t.next ? <><b>{fmt(t.next.cents - t.cents)}</b> to {t.next.name}</> : null);
+/** Short money for tight spots: $950, $5K, $12.5K, $1.2M. */
+const shortMoney = (c: number) => { const d = c / 100; if (d >= 1e6) return `$${+(d / 1e6).toFixed(1)}M`; if (d >= 1e3) return `$${+(d / 1e3).toFixed(1)}K`; return `$${Math.round(d)}`; };
+
+/** The first look: a thin bar to the next tier, and a row of check circles. */
+function PlainLadder({ t, fill }: { t: Tiers; fill: number }) {
+  return (
+    <>
       {t.next ? (
         <div className="th-progress">
           <div className="th-bar"><i style={{ width: `${Math.round(t.share * 100)}%` }} /></div>
-          <div className="th-to"><b>{fmt(t.next.cents - t.cents)}</b> to {t.next.name}</div>
+          <div className="th-to">{toGo(t)}</div>
         </div>
       ) : <div className="th-to top">Top of the ladder. Every tier is yours.</div>}
       <ol className="ladder" style={{ ['--fill' as string]: fill, ['--n' as string]: t.list.length }}>
         {t.list.map((x, k) => (
-          <li key={`${x.name}-${k}`} className={k <= t.reached ? 'got' : k === t.reached + 1 ? 'next' : 'lock'} title={`${x.name}: ${fmt(x.cents)}`}>
+          <li key={`${x.name}-${k}`} className={tierState(t, k)} title={`${x.name}: ${fmt(x.cents)}`}>
             <span className="rung">{k <= t.reached ? '✓' : k + 1}</span>
             <span className="rn">{x.name}</span>
           </li>
         ))}
       </ol>
-    </section>
+    </>
+  );
+}
+
+/** A chunky slanted meter, one striped segment a tier, with a marker where you are. */
+function VaultMeter({ t }: { t: Tiers }) {
+  const n = t.list.length;
+  const at = t.next ? t.reached + 1 : n - 1;
+  // The marker sits at the glowing edge of the segment you're filling.
+  const pos = ((at + (t.next ? t.share : 1)) / n) * 100;
+  return (
+    <div className="vm" style={{ ['--n' as string]: n }}>
+      <div className="vm-pin" style={{ left: `clamp(70px, ${pos}%, calc(100% - 70px))` }}>{t.next ? toGo(t) : <b>Every tier is yours</b>}</div>
+      <div className="vm-segs">
+        {t.list.map((x, k) => (
+          <div key={`${x.name}-${k}`} className={`vm-seg ${tierState(t, k)}`} title={`${x.name}: ${fmt(x.cents)}`}>
+            {k === t.reached + 1 && <span className="vm-fill" style={{ width: `${Math.round(t.share * 100)}%` }} />}
+          </div>
+        ))}
+      </div>
+      <div className="vm-labs">
+        {t.list.map((x, k) => (
+          <div key={`${x.name}-${k}`} className={`vm-lab ${tierState(t, k)}`}><span>{k <= t.reached ? '✓ ' : ''}{x.name}</span><small>{shortMoney(x.cents)}</small></div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const LOOT: AcctIcon[] = ['coins', 'cash', 'bag', 'vault', 'gem'];
+const lootIcon = (k: number, n: number): AcctIcon => (k === n - 1 ? 'gem' : LOOT[Math.min(k, LOOT.length - 2)]);
+
+/** A board of loot tiles: cleared, the one you're on with its percent, and the locked ones. */
+function LootBoard({ t }: { t: Tiers }) {
+  const n = t.list.length;
+  return (
+    <>
+      <div className="lb" style={{ ['--n' as string]: n }}>
+        <div className="lb-route" />
+        {t.list.map((x, k) => {
+          const st = tierState(t, k);
+          return (
+            <div key={`${x.name}-${k}`} className={`lb-tile ${st}`} title={`${x.name}: ${fmt(x.cents)}`}>
+              {st === 'got' && <span className="lb-stamp">Cleared</span>}
+              {st === 'next' && <span className="lb-go">{Math.round(t.share * 100)}%</span>}
+              {st === 'lock' && <svg className="lb-lock" viewBox="0 0 24 24" aria-hidden><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>}
+              <div className="lb-ic" style={st === 'next' ? { ['--p' as string]: `${Math.round(t.share * 100)}%` } : undefined}><span><Glyph name={lootIcon(k, n)} /></span></div>
+              <div className="lb-n">{x.name}</div>
+              <div className="lb-a">{shortMoney(x.cents)}</div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="th-to">{t.next ? <>{toGo(t)}</> : 'Top of the board. Every tier is yours.'}</div>
+    </>
   );
 }
 

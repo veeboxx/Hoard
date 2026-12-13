@@ -555,6 +555,7 @@ function Look() {
         <input type="range" min={0} max={100} value={s.frost ?? 60} onChange={(e) => set({ frost: Number(e.target.value) })} className="slider" aria-label="How frosted" />
       </Group>
       <Group label="Account style"><Seg value={s.acctStyle ?? 'ring'} onChange={(v) => set({ acctStyle: v })} options={[['ring', 'Labeled ring'], ['tile', 'Tile icons'], ['dot', 'Color dot']]} /></Group>
+      <Group label="Tier bar"><Seg value={s.tierStyle ?? 'plain'} onChange={(v) => set({ tierStyle: v })} options={[['plain', 'Plain bar'], ['meter', 'Vault meter'], ['board', 'Loot board']]} /></Group>
       <Group label="Number font">
         <div className="row wrap">
           <span className="small">{fontName ?? 'Anton, built in'}</span>
