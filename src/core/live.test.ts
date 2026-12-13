@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fourAccounts, affordLive, billsLeft, refillFor, monthlyCost, collides, daysToGo, defaultLayout, guessKind, healthLine, layoutFor, monthsText, savingsHealth, settle, tileSpecs, todaysRoom } from './live';
+import { divCents } from './money';
 import { DEFAULT_SETTINGS, type Account, type BudgetData, type Checkin } from './types';
 
 const DAY = '2026-12-11';
@@ -89,8 +90,8 @@ describe('Clack dashboard math', () => {
     expect(affordLive(data(), DAY, 2000, 'living').ok).toBe(true);
   });
 
-  it('writes one line on how things stand', () => {
-    expect(healthLine(data(), DAY)).toMatch(/^Bills are covered, you have \$21\.43 a day to spend, and savings covers about 7 months\.$/);
+  it('writes one line on how things stand, with nothing about months of savings', () => {
+    expect(healthLine(data(), DAY)).toMatch(/^Bills are covered and you have \$21\.43 a day to spend\.$/);
   });
 
   it('keeps the savings months believable', () => {
@@ -101,7 +102,6 @@ describe('Clack dashboard math', () => {
     // No bills and no spending seen: the cost guess is near zero, so no months at all.
     const d = data(); d.bills = [];
     expect(savingsHealth(d, DAY)!.months).toBeNull();
-    expect(healthLine(d, DAY)).not.toContain('savings covers');
   });
 });
 
@@ -200,5 +200,41 @@ describe('balance over time', () => {
     const no = affordLive(data(), DAY, 30000, 'main');
     expect(no.ok).toBe(false);
     expect(no.answer).toContain('bills are still due');
+  });
+});
+
+describe("today's limit", () => {
+  it('counts the accounts you pick, takes out bills due from them, and shows the math', async () => {
+    const { roomMath } = await import('./live');
+    const d = data();
+    d.settings = { ...d.settings, room: { accounts: ['main', 'fun'], minusBills: true }, pay: { kind: 'first' } };
+    const r = todaysRoom(d, DAY)!;
+    // Main holds $405.71 with Electric ($142) and Internet ($70) still due before Jan 1; Fun holds $30.12; 21 days.
+    expect(r.days).toBe(21);
+    expect(r.billsCents).toBe(21200);
+    expect(r.perDayCents).toBe(divCents(40571 - 21200, 21) + divCents(3012, 21));
+    expect(roomMath(d, r)).toMatch(/^\$436 in Main checking and Fun, less \$212 of bills due, over 21 days is \$/);
+    d.settings.room = { accounts: ['main', 'fun'], minusBills: false };
+    expect(todaysRoom(d, DAY)!.perDayCents).toBe(divCents(40571, 21) + divCents(3012, 21));
+  });
+});
+
+describe('pace rings', () => {
+  it('compares the money left with the days left until payday', async () => {
+    const { paceLook, liveAccount, ringKindFor } = await import('./live');
+    const d = data();
+    d.settings = { ...d.settings, pay: { kind: 'first' } };
+    d.checkins.push(bal('living', '2026-12-01', 80000));
+    const l = liveAccount(d, d.accounts[1], DAY);
+    const p = paceLook(d, DAY, l)!;
+    // $420 of $800 left is 52.5%; 21 of 31 days left is about 68%, so spending is running ahead.
+    expect(p.startCents).toBe(80000);
+    expect(p.timeShare).toBeCloseTo(21 / 31, 3);
+    expect(p.onPace).toBe(false);
+    expect(p.aheadCents).toBe(Math.round(80000 * 21 / 31) - 42000);
+    expect(ringKindFor(d, d.accounts[1], 'spending')).toBe('pace');
+    expect(ringKindFor(d, d.accounts[3], 'savings')).toBe('tier');
+    d.settings.rings = { living: 'none' };
+    expect(ringKindFor(d, d.accounts[1], 'spending')).toBe('none');
   });
 });

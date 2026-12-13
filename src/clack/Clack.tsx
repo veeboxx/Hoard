@@ -6,7 +6,7 @@ import { longDay, today } from '../core/dates';
 import { addDays } from '../core/dates';
 import { missionWins } from '../core/game';
 import { fmt as fmtMoney, sum } from '../core/money';
-import { healthLine, liveAccounts, nick, savingsHealth, tierLook, todaysRoom } from '../core/live';
+import { healthLine, liveAccounts, nick, tierLook, todaysRoom } from '../core/live';
 import { sampleData } from '../core/sample';
 import { onMenu, setMenuBarRoom } from '../native';
 import { syncAll } from '../plaid';
@@ -83,18 +83,6 @@ export function ClackApp() {
   const room = useMemo(() => (data.accounts.length ? todaysRoom(data, day) : null), [data, day]);
   const barTitle = data.settings.features.menuBar && room && room.counted.length ? `${fmtExact(room.perDayCents)}/day` : null;
   useEffect(() => { setMenuBarRoom(barTitle, barTitle ? `Today's room: ${barTitle} for ${room!.days} days` : undefined).catch(() => {}); }, [barTitle, room]);
-
-  // A celebration each time savings covers one more whole month.
-  const months = useMemo(() => savingsHealth(data, day)?.months ?? null, [data, day]);
-  useEffect(() => {
-    if (months === null || !store.ready) return;
-    const n = Math.floor(months);
-    const prev = data.settings.celebrated['clack-months'];
-    if (prev === n) return;
-    store.saveSettings({ ...store.data.settings, celebrated: { ...store.data.settings.celebrated, 'clack-months': n } });
-    if (prev !== undefined && n > prev && n >= 1 && data.settings.features.celebrations) celebrate(`${n} ${n === 1 ? 'month' : 'months'} covered`, `Your savings now cover ${n} ${n === 1 ? 'month' : 'months'} of bills and spending.`);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [months]);
 
   const hud = hudOf(data);
 

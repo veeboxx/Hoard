@@ -189,6 +189,14 @@ export interface Settings {
   /** Clack: how each account shows beside its number: a labeled ring, a tile icon, or just a color dot. */
   acctStyle?: AcctStyle;
   tierStyle?: TierStyle;
+  /** Clack: which accounts count toward today's limit (empty means every Spending account), and whether bills due come out first. */
+  room?: { accounts: string[]; minusBills: boolean };
+  /** Clack: what each account's ring measures, by account id. Missing means the default for its kind. */
+  rings?: Record<string, RingKind>;
+  /** Clack: when you get paid, for the payday counter and today's limit. */
+  pay?: PaySchedule;
+  /** Clack: the one thing you're saving for right now, for the Next score widget. */
+  score?: ScoreGoal;
   /** Clack: the savings tiers. */
   tiers: TierSettings;
   /** Clack: which game pieces show on the StashMe screen. */
@@ -211,11 +219,20 @@ export interface TileStyle { display?: TileDisplay; font?: TileFont; scale?: 's'
 export type Backdrop = 'dusk' | 'beach' | 'coral' | 'lagoon' | 'lilac';
 export type AcctStyle = 'ring' | 'tile' | 'dot';
 export type TierStyle = 'plain' | 'meter' | 'board';
+/** pace: money left against time left until payday or month end; tier: progress to the next stash tier; left: share left since money came in; spare: what's left after bills. */
+export type RingKind = 'pace' | 'tier' | 'left' | 'spare' | 'none';
 export type AcctIcon = 'vault' | 'cash' | 'house' | 'wallet' | 'cocktail' | 'coins' | 'gem' | 'plane' | 'bag' | 'card' | 'stash';
 export interface Tier { name: string; cents: Cents }
 /** Which preset the tiers come from ('custom' once you rename or change one), and which accounts they add up. An empty list means every savings account. */
 export interface TierSettings { set: string; list: Tier[]; accounts: string[] }
-export interface HudToggles { tiers: boolean; payday: boolean; heat: boolean; missions: boolean; cooldown: boolean }
+export interface HudToggles { tiers: boolean; payday: boolean; heat: boolean; missions: boolean; cooldown: boolean; bills: boolean; paycount: boolean; score: boolean }
+/**
+ * When you get paid. 'days' lists days of the month (31 means the last day); 'weekly' and 'biweekly' count from anchor, any past payday.
+ * weekend says where a payday on a Saturday or Sunday lands: the Friday before, the Monday after, or the day itself.
+ */
+export interface PaySchedule { kind: 'first' | 'last' | 'days' | 'weekly' | 'biweekly'; days?: number[]; anchor?: Day; weekend?: 'before' | 'after' | 'keep' }
+/** Next score: one thing to save for, filled by what sits in one account. */
+export interface ScoreGoal { name: string; targetCents: Cents; accountId: string }
 /**
  * A weekly mission. 'cap' keeps a category at or under capCents from Monday until the day it ends (0 means none at all);
  * 'save' moves goalCents into savings during the week. endDow is the weekday the mission ends, 1 Monday to 7 Sunday.
@@ -249,7 +266,7 @@ export const DEFAULT_SETTINGS: Settings = {
   look: 'light',
   billsPaid: {}, tileStyle: {}, four: {}, fourTile: true,
   nicknames: {}, acctIcons: {}, backdrop: 'dusk', frost: 60, tiers: { set: 'ramen', list: [], accounts: [] },
-  hud: { tiers: true, payday: true, heat: true, missions: true, cooldown: true },
+  hud: { tiers: true, payday: true, heat: true, missions: true, cooldown: true, bills: true, paycount: true, score: true },
   missions: [{ id: 'mission-eatout', kind: 'cap', category: 'Eating out', capCents: 6000, endDow: 7, on: true }],
   sound: { on: true, volume: 60 },
 };

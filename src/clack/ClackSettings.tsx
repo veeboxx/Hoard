@@ -1,11 +1,15 @@
 // Clack's settings: what each account is for, bills, bank links and the look.
 
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { type Cents, fmtExact } from '../core/money';
+import { type Cents, fmt, fmtExact } from '../core/money';
+import { shortDay } from '../core/dates';
+import { payDaysOf, payLook, payText } from '../core/payday';
 import { newId } from '../core/ops';
-import { FOUR_KIND, FOUR_LABEL, FOUR_SLOTS, KIND_LABEL, PALETTE, TIER_SETS, fourAccounts, guessKind, metaFor, nick, tierList } from '../core/live';
+import { FOUR_KIND, FOUR_LABEL, FOUR_SLOTS, KIND_LABEL, PALETTE, TIER_SETS, fourAccounts, guessKind, liveAccounts, metaFor, RING_LABEL, ringKindFor, nick, roomAccounts, roomMath, tierList, todaysRoom } from '../core/live';
 import { missionTitle, weekdayName } from '../core/game';
-import type { Account, AccountKind, AccountMeta, AcctIcon, Bill, FourSlot, HudToggles, Mission, Role, Tier } from '../core/types';
+import type { Account, AccountKind, AccountMeta, AcctIcon, Bill, FourSlot, HudToggles, Mission, PaySchedule, RingKind, Role, Tier } from '../core/types';
+
+const RING_KINDS: RingKind[] = ['pace', 'tier', 'left', 'spare', 'none'];
 import { plaid, type PlaidAccount } from '../native';
 import { linkBank } from '../plaid';
 import { isTauri, store, useData } from '../store';
@@ -19,7 +23,7 @@ const KINDS: AccountKind[] = ['spending', 'bills', 'savings', 'show', 'hide'];
 const KIND_HINT: Record<AccountKind, string> = {
   spending: 'Its balance is what you have to spend, spread over the days until money comes in.',
   bills: 'Bills are paid from here.',
-  savings: 'Counts toward months covered.',
+  savings: 'Counts toward your stash tiers.',
   show: 'Shows its balance, nothing more.',
   hide: 'Left off the dashboard.',
 };
@@ -172,6 +176,11 @@ function AccountRow({ a, day }: { a: Account; day: string }) {
           {PALETTE.map((c) => <button key={c} type="button" role="radio" aria-checked={c === meta.color} className={c === meta.color ? 'on' : ''} style={{ background: c }} onClick={() => saveMeta(a, { color: c })} title={c} />)}
         </div>
         <span className="faint small">{KIND_HINT[meta.kind]}</span>
+      </div>
+      <div className="row wrap">
+        <span className="small muted">Ring</span>
+        <Seg value={ringKindFor(data, a, meta.kind)} onChange={(v) => store.saveSettings({ ...store.data.settings, rings: { ...store.data.settings.rings, [a.id]: v } })}
+          options={RING_KINDS.filter((k) => k !== 'spare' || meta.kind === 'bills').map((k) => [k, RING_LABEL[k]] as [RingKind, string])} />
       </div>
       <div className="row wrap">
         {a.plaidAccountId ? <span className="pill good">Linked</span> : (
@@ -389,6 +398,9 @@ const HUD_LABEL: [keyof HudToggles, string, string][] = [
   ['heat', 'Heat stars', 'Up to five stars when spending runs faster than today’s limit. They cool off as you slow down.'],
   ['missions', 'Missions', 'Small weekly challenges, with a splash when you finish one.'],
   ['cooldown', 'Cooldown', 'In Can I afford it, park a buy for a few days before it unlocks.'],
+  ['paycount', 'Next payday', 'A countdown to payday, with the days of this pay period as dots.'],
+  ['bills', 'Upcoming bills', 'The next few bills, with amounts and the account each comes from.'],
+  ['score', 'Next score', 'One thing you’re saving for, with its own progress bar.'],
 ];
 
 function Game() {
@@ -405,8 +417,102 @@ function Game() {
       {hud.cooldown && (
         <Field label="Cooldown length"><select className="input" style={{ width: 160 }} value={s.wishWaitDays} onChange={(e) => store.saveSettings({ ...store.data.settings, wishWaitDays: Number(e.target.value) })}>{[1, 2, 3, 5, 7, 14].map((d) => <option key={d} value={d}>{d} {d === 1 ? 'day' : 'days'}</option>)}</select></Field>
       )}
+      <RoomEditor />
+      <PayEditor />
+      {hud.score && <ScoreEditor />}
       <TiersEditor />
       <MissionsEditor />
+    </div>
+  );
+}
+
+function RoomEditor() {
+  const data = useData();
+  const day = useClack().day;
+  const room = data.settings.room ?? { accounts: [], minusBills: true };
+  const shown = liveAccounts(data, day);
+  const picked = roomAccounts(data, day).map((l) => l.account.id);
+  const save = (p: Partial<typeof room>) => store.saveSettings({ ...store.data.settings, room: { ...room, accounts: picked, ...p } });
+  const r = todaysRoom(data, day);
+  return (
+    <div className="stack">
+      <h3 className="sheet-h" id="set-room">Today's limit</h3>
+      <div className="muted small">Tick the accounts you spend from. Their balances, less any bills still due from them, are spread over the days until money comes in. The menu bar shows the same number.</div>
+      <div className="room-picks">
+        {shown.map((l) => (
+          <label className="row toggle-row" key={l.account.id}>
+            <input type="checkbox" checked={picked.includes(l.account.id)} onChange={(e) => save({ accounts: e.target.checked ? [...picked, l.account.id] : picked.filter((id) => id !== l.account.id) })} />
+            <span><b>{nick(data, l.account)}</b><span className="faint small"> {l.cents === null ? 'not linked yet' : fmt(l.cents)}</span></span>
+          </label>
+        ))}
+      </div>
+      <label className="row toggle-row"><input type="checkbox" checked={room.minusBills} onChange={(e) => save({ minusBills: e.target.checked })} /><span><b>Take out bills due before payday</b><span className="faint small"> Only bills paid from the accounts ticked above.</span></span></label>
+      {r && r.counted.length > 0 && <div className="room-math">{roomMath(data, r)}</div>}
+    </div>
+  );
+}
+
+const PAY_KINDS: [PaySchedule['kind'], string][] = [['first', '1st of the month'], ['last', 'Last of the month'], ['days', 'Pick days'], ['biweekly', 'Every two weeks'], ['weekly', 'Every week']];
+
+function PayEditor() {
+  const data = useData();
+  const day = useClack().day;
+  const s = data.settings.pay;
+  const save = (next: PaySchedule | undefined) => store.saveSettings({ ...store.data.settings, pay: next });
+  const set = (p: Partial<PaySchedule>) => save({ weekend: 'before', ...(s ?? { kind: 'first' }), ...p });
+  const days = s?.kind === 'days' ? payDaysOf(s) : [];
+  const flip = (d: number) => {
+    const next = days.includes(d) ? days.filter((x) => x !== d) : [...days, d];
+    set({ days: next.length ? next : [d] });
+  };
+  const p = payLook(s, day);
+  return (
+    <div className="stack">
+      <h3 className="sheet-h" id="set-pay">Paydays</h3>
+      <div className="muted small">When money comes in. The payday counter and today's limit both count down to the next one.</div>
+      <div className="chips pay-kinds">
+        {PAY_KINDS.map(([k, label]) => (
+          <button key={k} className={s?.kind === k ? 'on' : ''} onClick={() => set({ kind: k, days: k === 'days' ? (s?.days?.length ? s.days : [15, 31]) : s?.days, anchor: k === 'weekly' || k === 'biweekly' ? s?.anchor ?? day : s?.anchor })}>{label}</button>
+        ))}
+        {s && <button className="clear" onClick={() => save(undefined)}>Not set</button>}
+      </div>
+      {s?.kind === 'days' && (
+        <div className="pay-days" role="group" aria-label="Paydays">
+          {Array.from({ length: 30 }, (_, i) => i + 1).map((d) => <button key={d} className={days.includes(d) ? 'on' : ''} onClick={() => flip(d)}>{d}</button>)}
+          <button className={`last ${days.includes(31) ? 'on' : ''}`} onClick={() => flip(31)}>Last day</button>
+        </div>
+      )}
+      {(s?.kind === 'weekly' || s?.kind === 'biweekly') && (
+        <Field label="A recent payday"><input className="input" type="date" style={{ width: 180 }} value={s.anchor ?? day} max={day} onChange={(e) => e.target.value && set({ anchor: e.target.value })} /></Field>
+      )}
+      {s && (
+        <Group label="When payday lands on a weekend">
+          <Seg value={s.weekend ?? 'before'} onChange={(v) => set({ weekend: v })} options={[['before', 'Friday before'], ['after', 'Monday after'], ['keep', 'Same day']]} />
+        </Group>
+      )}
+      {s && p && <div className="room-math">{payText(s)}. Next one is {shortDay(p.next)}{p.days === 0 ? ', today' : `, in ${p.days} ${p.days === 1 ? 'day' : 'days'}`}.</div>}
+    </div>
+  );
+}
+
+function ScoreEditor() {
+  const data = useData();
+  const day = useClack().day;
+  const g = data.settings.score;
+  const shown = liveAccounts(data, day);
+  const fallback = shown.find((l) => l.meta.kind === 'savings')?.account.id ?? shown[0]?.account.id ?? '';
+  const set = (p: Partial<NonNullable<typeof g>>) => store.saveSettings({ ...store.data.settings, score: { name: '', targetCents: 0, accountId: fallback, ...(g ?? {}), ...p } });
+  return (
+    <div className="stack">
+      <h3 className="sheet-h" id="set-score">Next score</h3>
+      <div className="muted small">The one thing you're saving for. It fills up from what sits in the account you pick.</div>
+      <div className="row wrap score-edit">
+        <input className="input" style={{ flex: '1 1 180px' }} placeholder="Like Tokyo trip" value={g?.name ?? ''} onChange={(e) => set({ name: e.target.value })} aria-label="What you're saving for" />
+        <div style={{ width: 130 }}><MoneyInput cents={g?.targetCents || null} onChange={(c) => set({ targetCents: c ?? 0 })} placeholder="Goal" /></div>
+        <select className="input" style={{ width: 180 }} value={g?.accountId ?? fallback} onChange={(e) => set({ accountId: e.target.value })} aria-label="Account it fills from">
+          {shown.map((l) => <option key={l.account.id} value={l.account.id}>{nick(data, l.account)}</option>)}
+        </select>
+      </div>
     </div>
   );
 }
@@ -586,7 +692,7 @@ function Look() {
       <div className="row"><button className="btn sm" onClick={() => splash(moneySplash(240000, 'Pay day · a preview'))}>Preview the green splash</button></div>
       <Group label="Animations"><Seg value={s.motion} onChange={(v) => set({ motion: v })} options={[['full', 'Bouncy'], ['reduced', 'Calm']]} /></Group>
       <label className="row"><input type="checkbox" checked={s.features.menuBar} onChange={(e) => feat('menuBar', e.target.checked)} />Today's limit in the menu bar</label>
-      <label className="row"><input type="checkbox" checked={s.features.celebrations} onChange={(e) => feat('celebrations', e.target.checked)} />Celebrate each month of costs your savings cover</label>
+      <label className="row"><input type="checkbox" checked={s.features.celebrations} onChange={(e) => feat('celebrations', e.target.checked)} />A little cheer when a cooled-down buy is bought</label>
     </div>
   );
 }

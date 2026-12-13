@@ -3,9 +3,10 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { type Cents, fmt, fmtExact } from '../core/money';
-import { type Day, shortDay } from '../core/dates';
+import { type Day, addDays, daysBetween, shortDay } from '../core/dates';
+import { payLook, payText } from '../core/payday';
 import {
-  FOUR_SLOTS, billsLeft, fourAccounts, liveAccount, liveAccounts, monthsText, nick, savingsHealth, tierLook, todaysRoom,
+  FOUR_SLOTS, billsBetween, billsLeft, fourAccounts, liveAccount, liveAccounts, nick, paceLook, ringKindFor, roomMath, scoreLook, tierLook, todaysRoom,
   type LiveAccount,
 } from '../core/live';
 import type { Account, AcctIcon, AcctStyle, Backdrop, BudgetData, FourSlot, HudToggles, TierStyle } from '../core/types';
@@ -173,46 +174,56 @@ function Badge({ icon, info, color, style, size = 'l' }: { icon: AcctIcon; info:
   // The ring only shows where it measures something, with the percent and what it means inside.
   if (!info.word) return <div className={`hbadge ${size} none`} aria-hidden />;
   const s = Math.max(0, Math.min(1, info.share));
+  const tick = info.tick;
+  const ta = tick === undefined ? 0 : tick * 2 * Math.PI - Math.PI / 2;
   return (
-    <div className={`hbadge ${size}`} title={`${Math.round(s * 100)}% ${info.word}`}>
+    <div className={`hbadge ${size} ${info.tone ?? ''}`} title={tick === undefined ? `${Math.round(s * 100)}% ${info.word}` : `${Math.round(s * 100)}% of the money left, ${Math.round(tick * 100)}% of the time left`}>
       <svg viewBox="0 0 80 80" aria-hidden>
         <circle cx="40" cy="40" r={R} className="track" />
         <circle cx="40" cy="40" r={R} className="fill" strokeDasharray={`${Math.max(0.001, s * C)} ${C}`} transform="rotate(-90 40 40)" />
+        {tick !== undefined && <line className="tick" x1={40 + (R - 7) * Math.cos(ta)} y1={40 + (R - 7) * Math.sin(ta)} x2={40 + (R + 7) * Math.cos(ta)} y2={40 + (R + 7) * Math.sin(ta)} />}
       </svg>
       <div className="hpct"><b>{Math.round(s * 100)}%</b><small>{info.word}</small></div>
     </div>
   );
 }
 
-/** word says what the ring measures; no word means the ring has nothing to show. */
-interface ReadoutInfo { share: number; sub: string; word?: string }
+/** word says what the ring measures; no word means the ring has nothing to show. tick marks where the time has got to, for pace. */
+interface ReadoutInfo { share: number; sub: string; word?: string; tick?: number; tone?: 'good' | 'warn' }
 
 function readout(data: BudgetData, day: Day, l: LiveAccount): ReadoutInfo {
   const c = l.cents;
   if (c === null) return { share: 0, sub: 'not linked yet' };
-  if (l.meta.kind === 'spending') {
-    const start = l.refill?.startCents ?? null;
-    if (start && start > 0) return { share: c / start, word: 'left', sub: `left of ${fmt(start)}${l.refill?.last ? ` since ${shortDay(l.refill.last)}` : ''}` };
-    return { share: 1, sub: `until about ${shortDay(l.refill?.next ?? day)}` };
+  const ring = ringKindFor(data, l.account, l.meta.kind);
+  const b = l.meta.kind === 'bills' || ring === 'spare' ? billsLeft(data, day) : null;
+  const mine = b && b.accounts.some((x) => x.account.id === l.account.id) ? b : null;
+  const spareSub = mine && mine.dueCents > 0 ? (c - mine.dueCents >= 0 ? `${fmt(c - mine.dueCents)} spare after bills` : `${fmt(mine.dueCents - c)} short for bills`) : mine ? 'bills all paid' : '';
+  const t = tierLook(data, day);
+  const counted = t?.accounts.some((a) => a.id === l.account.id);
+  const tierSub = counted && t?.next ? `${fmt(t.next.cents - t.cents)} to ${t.next.name}` : '';
+  const start = l.refill?.startCents ?? null;
+  const leftSub = start && start > 0 ? `left of ${fmt(start)}${l.refill?.last ? ` since ${shortDay(l.refill.last)}` : ''}` : '';
+  // The words under the number follow the account's kind; the ring follows your pick.
+  const sub = l.meta.kind === 'bills' ? spareSub : l.meta.kind === 'savings' ? tierSub : l.meta.kind === 'spending' ? leftSub || `until about ${shortDay(l.refill?.next ?? day)}` : '';
+  if (ring === 'pace') {
+    const p = paceLook(data, day, l);
+    if (!p) return { share: 1, sub };
+    const paceSub = p.onPace ? 'on pace' : `${fmt(p.aheadCents)} over pace`;
+    return { share: p.moneyShare, word: p.onPace ? 'on pace' : 'fast', tick: p.timeShare, tone: p.onPace ? 'good' : 'warn', sub: [l.meta.kind === 'spending' ? `left of ${fmt(p.startCents)}` : sub, paceSub].filter(Boolean).join(' · ') };
   }
-  if (l.meta.kind === 'bills') {
-    const b = billsLeft(data, day);
-    if (b && b.dueCents > 0) {
-      const spare = c - b.dueCents;
-      return { share: c > 0 ? Math.max(0, spare) / c : 0, word: 'spare', sub: spare >= 0 ? `${fmt(spare)} spare after bills` : `${fmt(-spare)} short for bills` };
-    }
-    return { share: 1, sub: 'bills all paid' };
+  if (ring === 'tier') {
+    if (!t) return { share: 1, sub };
+    return { share: t.next ? t.share : 1, word: t.next ? 'to tier' : 'top tier', sub: tierSub || sub };
   }
-  if (l.meta.kind === 'savings') {
-    const t = tierLook(data, day);
-    const s = savingsHealth(data, day);
-    const counted = t?.accounts.some((a) => a.id === l.account.id);
-    const parts: string[] = [];
-    if (counted && t?.next) parts.push(`${fmt(t.next.cents - t.cents)} to ${t.next.name}`);
-    else if (s?.months != null) parts.push(`covers about ${monthsText(s.months)}`);
-    return { share: counted && t ? t.share : 1, word: counted && t?.next ? 'to tier' : undefined, sub: parts.join(' · ') };
+  if (ring === 'spare') {
+    if (mine && mine.dueCents > 0) return { share: c > 0 ? Math.max(0, c - mine.dueCents) / c : 0, word: 'spare', sub: spareSub };
+    return { share: 1, word: mine ? 'paid' : undefined, sub: sub || spareSub };
   }
-  return { share: 1, sub: '' };
+  if (ring === 'left') {
+    if (start && start > 0) return { share: c / start, word: 'left', sub: leftSub };
+    return { share: 1, sub };
+  }
+  return { share: 1, sub };
 }
 
 function Readout({ data, day, l, slot, small }: { data: BudgetData; day: Day; l: LiveAccount; slot: FourSlot | null; small?: boolean }) {
@@ -354,16 +365,98 @@ function LootBoard({ t }: { t: Tiers }) {
 }
 
 function Objective({ data, day }: { data: BudgetData; day: Day }) {
+  const openAt = useOpenAt();
   const r = todaysRoom(data, day);
+  const math = r ? roomMath(data, r) : '';
   return (
     <section className="glass objective">
-      <div className="kick">Today</div>
+      <div className="kick-row"><div className="kick">Today</div><button className="link" onClick={() => openAt('game', 'set-room')}>Change</button></div>
       {r && r.counted.length ? (
         <>
-          <div className="obj-big">Keep today under <b>{fmtExact(r.perDayCents)}</b></div>
-          <p title={`From ${r.counted.map((l) => nick(data, l.account)).join(' and ')}`}>{r.days} {r.days === 1 ? 'day' : 'days'} until money comes in around {shortDay(r.next)}.</p>
+          <div className="obj-big" title={math}>Keep today under <b>{fmtExact(r.perDayCents)}</b></div>
+          <p className="obj-math">{math.replace(/ is \$[\d,.]+ a day\.$/, `, until ${shortDay(r.next)}.`)}</p>
         </>
-      ) : <p>Mark an account as Spending and today's limit shows up here.</p>}
+      ) : <p>Pick the accounts you spend from and today's limit shows up here.</p>}
+    </section>
+  );
+}
+
+// ---------- Optional widgets: next payday, upcoming bills, next score ----------
+
+/** Opens settings on a tab, then scrolls to the part named by id once the sheet is up. */
+function useOpenAt() {
+  const { settings } = useClack();
+  return (tab: 'game' | 'bills', id?: string) => {
+    settings(tab);
+    if (id) setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 380);
+  };
+}
+
+function SetUp({ line, label, tab, at }: { line: string; label: string; tab: 'game' | 'bills'; at?: string }) {
+  const openAt = useOpenAt();
+  return <div className="w-setup"><p>{line}</p><button className="btn sm" onClick={() => openAt(tab, at)}>{label}</button></div>;
+}
+
+function PayCount({ data, day }: { data: BudgetData; day: Day }) {
+  const s = data.settings.pay;
+  const p = payLook(s, day);
+  if (!s || !p) return <section className="glass paycount"><div className="kick">Next payday</div><SetUp line="Tell StashMe when you get paid and it counts down here." label="Set your paydays" tab="game" at="set-pay" /></section>;
+  const span = Math.min(62, Math.max(1, daysBetween(p.prev, p.next)));
+  const due = new Set(billsBetween(data, p.prev, p.next).map((b) => b.due));
+  const dots = Array.from({ length: span }, (_, i) => {
+    const d = addDays(p.prev, i);
+    return <i key={d} className={`${d < day ? 'gone' : d === day ? 'now' : ''} ${due.has(d) ? 'bill' : ''}`} title={shortDay(d)} />;
+  });
+  return (
+    <section className="glass paycount" title={payText(s)}>
+      <div className="kick">Next payday</div>
+      {p.days === 0
+        ? <div className="pc-big">Today<small>payday</small></div>
+        : <div className="pc-big">{p.days}<small>{p.days === 1 ? 'day' : 'days'}, {shortDay(p.next)}</small></div>}
+      <div className="pc-dots" style={{ ['--n' as string]: Math.min(span, 16) }}>{dots}</div>
+      <p className="pc-sub">{payText(s)}</p>
+      <div className="pc-legend"><span className="gone">Gone by</span><span className="now">Today</span>{due.size > 0 && <span className="bill">Bill due</span>}</div>
+    </section>
+  );
+}
+
+function UpcomingBills({ data, day }: { data: BudgetData; day: Day }) {
+  const active = data.bills.some((b) => b.active);
+  const list = active ? billsBetween(data, day, addDays(day, 35)).slice(0, 5) : [];
+  return (
+    <section className="glass bills-card">
+      <div className="kick">Upcoming bills</div>
+      {!active ? <SetUp line="Add your bills and the next few show here, with the account each comes from." label="Add bills" tab="bills" />
+        : !list.length ? <p className="w-quiet">Nothing due in the next five weeks.</p>
+        : (
+          <ul className="ub-list">
+            {list.map((b) => {
+              const a = data.accounts.find((x) => x.id === b.bill.accountId);
+              const n = daysBetween(day, b.due);
+              return (
+                <li key={`${b.bill.id}:${b.due}`}>
+                  <span className="ub-when"><b>{n === 0 ? 'Today' : n === 1 ? 'Tmrw' : shortDay(b.due).replace(/^\w+ /, '')}</b><small>{n === 0 || n === 1 ? shortDay(b.due) : shortDay(b.due).split(' ')[0]}</small></span>
+                  <span className="ub-name">{b.bill.name}{a && <small>from {nick(data, a)}</small>}</span>
+                  <b className="ub-amt">{b.bill.isEstimate ? '~' : ''}{fmt(b.bill.amountCents)}</b>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+    </section>
+  );
+}
+
+function NextScore({ data, day }: { data: BudgetData; day: Day }) {
+  const sc = scoreLook(data, day);
+  if (!sc) return <section className="glass score-card"><div className="kick">Next score</div><SetUp line="Pick one thing you're saving for, like a trip, and watch it fill up." label="Pick your score" tab="game" at="set-score" /></section>;
+  return (
+    <section className={`glass score-card ${sc.done ? 'done' : ''}`}>
+      <div className="kick">Next score</div>
+      <div className="sc-name">{sc.name}</div>
+      <div className="sc-nums"><b>{fmt(sc.cents)}</b><span>of {fmt(sc.targetCents)}</span></div>
+      <div className="sc-bar"><i style={{ width: `${Math.round(sc.share * 100)}%` }} /></div>
+      <p className="sc-left">{sc.done ? `Fully funded in ${nick(data, sc.account)}. Go get it.` : `${fmt(sc.leftCents)} to go, from ${nick(data, sc.account)}.`}</p>
     </section>
   );
 }
@@ -444,7 +537,10 @@ function Readouts({ data, day, heatOn, cols = 1, half = false }: { data: BudgetD
 }
 
 function Strip({ data, day, hud }: { data: BudgetData; day: Day; hud: HudToggles }) {
-  const [open, setOpen] = useState<'afford' | 'missions' | 'tiers' | null>(null);
+  const [open, setOpen] = useState<'afford' | 'missions' | 'tiers' | 'bills' | 'score' | null>(null);
+  const pay = hud.paycount ? payLook(data.settings.pay, day) : null;
+  const bills = hud.bills && data.bills.some((b) => b.active) ? billsBetween(data, day, addDays(day, 35)) : null;
+  const score = hud.score ? scoreLook(data, day) : null;
   const r = todaysRoom(data, day);
   const t = hud.tiers ? tierLook(data, day) : null;
   const heat = hud.heat ? heatLevel(data, day) : null;
@@ -454,8 +550,11 @@ function Strip({ data, day, hud }: { data: BudgetData; day: Day; hud: HudToggles
   return (
     <div className="heist-strip-wrap">
       <div className="glass heist-strip">
-        {r && r.counted.length > 0 && <div className="schip"><span className="sk">Today</span><b className="n">{fmtExact(r.perDayCents)}</b></div>}
+        {r && r.counted.length > 0 && <div className="schip" title={roomMath(data, r)}><span className="sk">Today</span><b className="n">{fmtExact(r.perDayCents)}</b></div>}
         {t && <button className={`schip ${open === 'tiers' ? 'on' : ''}`} onClick={() => toggle('tiers')}><span className="sk">Tier</span><b>{t.reached >= 0 ? t.list[t.reached].name : 'None yet'}</b>{t.next && <span className="sbar"><i style={{ width: `${Math.round(t.share * 100)}%` }} /></span>}</button>}
+        {pay && <div className="schip" title={payText(data.settings.pay!)}><span className="sk">Payday</span><b className="n">{pay.days === 0 ? 'Today' : `${pay.days}d`}</b></div>}
+        {bills && <button className={`schip ${open === 'bills' ? 'on' : ''}`} onClick={() => toggle('bills')}><span className="sk">Next bill</span><b>{bills.length ? shortDay(bills[0].due) : 'None soon'}</b></button>}
+        {score && <button className={`schip ${open === 'score' ? 'on' : ''}`} onClick={() => toggle('score')}><span className="sk">{score.name}</span><b className="n">{Math.round(score.share * 100)}%</b><span className="sbar"><i style={{ width: `${Math.round(score.share * 100)}%` }} /></span></button>}
         {heat && <div className="schip" title={heatLine(heat)}><span className="sk">Heat</span><Stars n={heat.stars} /></div>}
         {looks.length > 0 && <button className={`schip ${open === 'missions' ? 'on' : ''}`} onClick={() => toggle('missions')}><span className="sk">Missions</span><b>{live} of {looks.length}</b></button>}
         <button className={`schip ${open === 'afford' ? 'on' : ''}`} onClick={() => toggle('afford')}><span className="sk">Can I</span><b>afford it?</b></button>
@@ -465,6 +564,8 @@ function Strip({ data, day, hud }: { data: BudgetData; day: Day; hud: HudToggles
           {open === 'afford' && <Afford data={data} size="m" />}
           {open === 'missions' && <Missions data={data} day={day} />}
           {open === 'tiers' && <TiersHero data={data} day={day} />}
+          {open === 'bills' && <UpcomingBills data={data} day={day} />}
+          {open === 'score' && <NextScore data={data} day={day} />}
         </div>
       )}
     </div>
@@ -485,6 +586,9 @@ export function HeistView({ data, day }: { data: BudgetData; day: Day }) {
         {hud.tiers && <TiersHero data={data} day={day} />}
         <div className="half-cards">
           <Objective data={data} day={day} />
+          {hud.paycount && <PayCount data={data} day={day} />}
+          {hud.score && <NextScore data={data} day={day} />}
+          {hud.bills && <UpcomingBills data={data} day={day} />}
           <section className="glass afford-card">
             <div className="kick">Can I afford it?</div>
             <Afford data={data} size="m" />
@@ -503,27 +607,33 @@ export function HeistView({ data, day }: { data: BudgetData; day: Day }) {
       </div>
     );
   }
-  const cards: ReactNode[] = [
-    <Objective key="obj" data={data} day={day} />,
-  ];
-  if (hud.missions) cards.push(<section key="missions" className="glass missions-card"><div className="kick">Missions this week</div><Missions data={data} day={day} /></section>);
-  // Can I afford it carries the cooldown list under it, so the two read as one tool.
+  // The small cards fill the left two columns in pairs; Can I afford it takes the right column at full height.
+  const small: ReactNode[] = [<Objective key="obj" data={data} day={day} />];
+  if (hud.paycount) small.push(<PayCount key="pay" data={data} day={day} />);
+  if (hud.score) small.push(<NextScore key="score" data={data} day={day} />);
+  if (hud.bills) small.push(<UpcomingBills key="bills" data={data} day={day} />);
+  if (hud.missions) small.push(<section key="missions" className="glass missions-card"><div className="kick">Missions this week</div><Missions data={data} day={day} /></section>);
+  const n = small.length;
+  // One or two small cards stack in one column beside Can I afford it. Three or four pair up in two rows beside it.
+  // Five fill a three by two grid with Can I afford it in the last spot.
+  const pairs = n >= 3;
+  const rows = pairs ? 2 : n;
+  const placed = small.map((c, i) => {
+    const wide = !pairs ? true : n === 3 && i === 0;
+    return <div key={i} className="cell" style={{ gridColumn: wide ? '1 / span 2' : undefined }}>{c}</div>;
+  });
   const afford = (
-    <section key="afford" className="glass afford-card">
+    <section key="afford" className="glass afford-card" style={n >= 5 ? undefined : { gridColumn: 3, gridRow: `1 / span ${rows}` }}>
       <div className="kick">Can I afford it?</div>
-      <Afford data={data} size="l" />
+      <Afford data={data} size={n >= 5 ? 'm' : 'l'} />
       {hasWishes && <div className="cool-in"><div className="kick sub">Cooling down</div><Wishes data={data} size="m" /></div>}
     </section>
   );
-  // With two cards on the left, Can I afford it takes the right column at full height.
-  const tall = cards.length === 2;
-  cards.push(afford);
-  const cols = tall ? 2 : cards.length <= 2 && !hud.tiers ? 1 : 2;
   return (
-    <div className={`heist-body ${hud.tiers ? 'with-tiers' : ''}`}>
+    <div className={`heist-body ${hud.tiers ? 'with-tiers' : ''} ${pairs ? 'busy' : ''}`}>
       <div className="heist-left">
         {hud.tiers && <TiersHero data={data} day={day} />}
-        <div className={`heist-cards ${tall ? 'tall' : ''}`} style={{ ['--cols' as string]: cols, ['--crow' as string]: tall ? 2 : Math.ceil(cards.length / cols) }}>{cards}</div>
+        <div className={`heist-grid ${pairs ? 'pairs' : ''}`} style={{ ['--rows' as string]: rows }}>{placed}{afford}</div>
       </div>
       <Readouts data={data} day={day} heatOn={hud.heat} />
     </div>

@@ -60,11 +60,14 @@
 /* The body: work on the left, the money on the right */
 .heist-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: var(--gap); padding: 0 var(--pad) var(--pad); }
 .heist-left { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; min-width: 0; }
-.heist-cards { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: var(--gap); }
-.heist-cards > .glass { display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
-.heist-cards > .glass:nth-child(1) { --k: 2; } .heist-cards > .glass:nth-child(2) { --k: 3; } .heist-cards > .glass:nth-child(3) { --k: 4; } .heist-cards > .glass:nth-child(4) { --k: 5; }
-.heist-cards > .glass > :last-child { min-height: 0; }
-.heist-cards .afford, .heist-cards .missions, .heist-cards .wishes { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.heist-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); gap: var(--gap); }
+.heist-grid.pairs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.heist-grid > .cell { min-height: 0; min-width: 0; display: flex; }
+.heist-grid > .cell > .glass { flex: 1; min-width: 0; }
+:is(.heist-grid > .cell > .glass, .heist-grid > .glass) { display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+.heist-grid > .cell:nth-child(1) > .glass { --k: 2; } .heist-grid > .cell:nth-child(2) > .glass { --k: 3; } .heist-grid > .cell:nth-child(3) > .glass { --k: 4; } .heist-grid > .cell:nth-child(4) > .glass { --k: 5; } .heist-grid > .cell:nth-child(5) > .glass { --k: 6; } .heist-grid > .afford-card { --k: 4; }
+:is(.heist-grid > .cell > .glass, .heist-grid > .glass) > :last-child { min-height: 0; }
+.heist-grid .afford, .heist-grid .missions, .heist-grid .wishes { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 
 /* ---------- The readouts: big outlined numbers, right aligned ---------- */
 .heist-right { container-type: size; min-height: 0; min-width: 0; display: flex; flex-direction: column; justify-content: space-evenly; align-items: stretch; gap: clamp(4px, 1.2cqh, 14px); padding: 0 2px; }
@@ -324,7 +327,7 @@ button.schip:active { transform: scale(1.04, .93); }
 @media (prefers-reduced-motion: reduce) { .heist *, .payday * { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; } }
 
 /* Narrow but not yet compact: one column of cards */
-@media (max-width: 1180px) { .heist-cards { grid-template-columns: repeat(min(var(--cols), 2), minmax(0, 1fr)); } }
+
 @media (max-width: 760px) { .bd-pick { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tier-edit { grid-template-columns: 26px minmax(0, 1fr) 100px 28px; } }
 
 /* ---------- Polish pass ---------- */
@@ -340,9 +343,9 @@ button.schip:active { transform: scale(1.04, .93); }
 .heist .sheet-body > .seg:first-child { top: 6px; background: rgba(246, 239, 250, .97); box-shadow: 0 6px 16px -10px rgba(42, 21, 56, .35); margin: 0 -2px; }
 
 /* Can I afford it: account chips on one swipeable line so the answer always shows. */
-.heist-cards .afford-pick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 4px; margin: 0 -2px; mask-image: linear-gradient(90deg, #000 88%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); }
-.heist-cards .afford-pick button { flex: none; }
-.heist-cards .afford-in .input:not(.big-input) { display: none; }
+.heist-grid .afford-pick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 4px; margin: 0 -2px; mask-image: linear-gradient(90deg, #000 88%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); }
+.heist-grid .afford-pick button { flex: none; }
+.heist-grid .afford-in .input:not(.big-input) { display: none; }
 .heist .cooldown-row { gap: 8px; align-items: center; }
 
 /* The volume row */
@@ -351,13 +354,13 @@ button.schip:active { transform: scale(1.04, .93); }
 .vol-n { min-width: 34px; font-variant-numeric: tabular-nums; }
 
 /* Cards size their insides to the room they get. */
-.heist-cards > .glass { container-type: size; }
+:is(.heist-grid > .cell > .glass, .heist-grid > .glass) { container-type: size; }
 .obj-big { font-size: clamp(22px, min(9cqw, 22cqh), 64px); }
 @container (max-height: 150px) { .objective p { display: none; } }
 @container (max-height: 118px) { .obj-lines .obj-line:nth-child(2) { display: none; } }
-.heist-cards .afford > * { flex: none; }
-.heist-cards .afford > .verdict { overflow: visible; }
-.heist-cards .afford-in .big-input { padding: 6px 12px; font-size: 21px; }
+.heist-grid .afford > * { flex: none; }
+.heist-grid .afford > .verdict { overflow: visible; }
+.heist-grid .afford-in .big-input { padding: 6px 12px; font-size: 21px; }
 .heist .afford-in .big-input::placeholder { font-family: 'Figtree', sans-serif; font-size: 16px; font-weight: 600; color: var(--ink-3); letter-spacing: 0; }
 .heist .strip-pop { position: absolute; }
 
@@ -489,12 +492,12 @@ button.schip:active { transform: scale(1.04, .93); }
 
 /* Room: cards breathe, the right column gets a margin of its own */
 .heist-body { grid-template-columns: minmax(0, 1.2fr) minmax(320px, 1fr); column-gap: clamp(24px, 3.4vw, 64px); }
-.heist-cards > .glass { gap: 14px; }
-.heist-cards.tall { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
-.heist-cards.tall > .afford-card { grid-column: 2; grid-row: 1 / span 2; }
+:is(.heist-grid > .cell > .glass, .heist-grid > .glass) { gap: 14px; }
+
+
 .afford-card { display: flex; flex-direction: column; }
 .afford-card .cool-in { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid rgba(35, 23, 43, .07); min-height: 0; overflow-y: auto; scrollbar-width: none; flex: 1; }
-.heist-cards .afford { flex: none; overflow: visible; }
+.heist-grid .afford { flex: none; overflow: visible; }
 .afford-card .wish { padding: 8px 0; }
 
 /* Compact strip */
@@ -515,16 +518,16 @@ button.schip:active { transform: scale(1.04, .93); }
 .conn-accts { display: flex; flex-wrap: wrap; gap: 6px; }
 .conn-acct { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; padding: 3px 10px; border-radius: 99px; background: rgba(35, 23, 43, .05); }
 .heist .btn.danger { color: #b3261e; }
-.heist-cards .afford { height: auto; }
-.heist-cards.tall { grid-template-rows: auto minmax(0, 1fr); }
-.heist-cards.tall > .objective { container-type: inline-size; }
+.heist-grid .afford { height: auto; }
+.heist-grid:not(.pairs) { grid-template-rows: auto repeat(calc(var(--rows) - 1), minmax(0, 1fr)); }
+.heist-grid:not(.pairs) > .cell:first-child > .objective { container-type: inline-size; }
 .heist-head h1 { max-width: 74ch; }
 .mission .mt { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
 .mission .row { align-items: flex-start; }
 .heist .missions { gap: 8px; }
 .mission { padding: 10px 12px; gap: 5px; }
-@media (max-height: 840px) { .heist-cards.tall > .objective p { display: none; } }
-.heist-cards .missions { mask-image: linear-gradient(180deg, #000 calc(100% - 18px), transparent); -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 18px), transparent); padding-bottom: 14px; }
+@media (max-height: 840px) { .heist-grid:not(.pairs) .objective p { display: none; } }
+.heist-grid .missions { mask-image: linear-gradient(180deg, #000 calc(100% - 18px), transparent); -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 18px), transparent); padding-bottom: 14px; }
 .schip b.n { font-size: 21px; }
 .obj-big { font-size: clamp(19px, min(6cqw, 12cqh), 27px); }
 .obj-big b { font-size: clamp(34px, min(15cqw, 30cqh), 104px); margin-top: 6px; }
@@ -623,3 +626,76 @@ button.schip:active { transform: scale(1.04, .93); }
 .lb-go { position: absolute; top: 6px; right: -6px; font: 900 9.5px var(--ui-font); letter-spacing: .06em; color: #fff; background: #f2a516; border-radius: 5px; padding: 2px 5px; }
 .lb-lock { position: absolute; top: 8px; right: 8px; width: 12px; height: 12px; fill: none; stroke: var(--ink-3); stroke-width: 2.4; }
 .tier-board .th-to { margin-top: 2px; }
+
+
+/* ---------- Today's math, and the optional widgets: next payday, upcoming bills, next score ---------- */
+.heist-body.busy { grid-template-columns: minmax(0, 1.8fr) minmax(320px, 1fr); }
+.kick-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kick-row .link { font-size: 12.5px; font-weight: 750; border: 0; background: none; padding: 0; cursor: pointer; font-family: inherit; }
+.objective .obj-math { font-size: 12.5px; line-height: 1.4; color: var(--ink-2); font-weight: 550; }
+.objective .obj-when { font-size: 12.5px; color: var(--ink-3); }
+@container (max-height: 210px) { .objective .obj-when { display: none; } }
+@container (max-height: 150px) { .objective .obj-math { display: none; } }
+.w-setup { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.w-setup p, .w-quiet { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
+.w-setup .btn { border-radius: 12px; }
+
+.paycount { --bill-dot: #e0457f; display: flex; flex-direction: column; gap: 10px; }
+.pc-big { font-family: var(--num-font); font-size: clamp(40px, min(16cqw, 30cqh), 68px); line-height: .9; color: var(--ink); display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; animation: numPop 700ms var(--squish) both; }
+.pc-big small { font-family: var(--ui-font); font-size: 14px; font-weight: 700; color: var(--ink-2); letter-spacing: -0.005em; }
+.pc-dots { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: clamp(3px, 1.2cqw, 6px); max-width: 360px; }
+.pc-dots i { aspect-ratio: 1; border-radius: 50%; background: rgba(35, 23, 43, .1); transition: transform 300ms var(--squish); }
+.pc-dots i.gone { background: var(--accent); opacity: .85; }
+.pc-dots i.now { background: var(--gold); box-shadow: 0 0 0 3px rgba(255, 179, 71, .3); }
+.pc-dots i.bill:not(.gone):not(.now) { background: var(--bill-dot); }
+.pc-dots i.bill.gone { box-shadow: 0 0 0 2px rgba(224, 69, 127, .45); }
+.pc-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; font-weight: 650; color: var(--ink-3); }
+.pc-legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+.pc-legend .gone::before { background: var(--accent); } .pc-legend .now::before { background: var(--gold); } .pc-legend .bill::before { background: var(--bill-dot); }
+@container (max-height: 125px) { .pc-legend { display: none; } }
+
+.bills-card { display: flex; flex-direction: column; gap: 10px; }
+.ub-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.ub-list li { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; border-radius: 14px; background: rgba(255, 255, 255, .5); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8); animation: popIn 520ms var(--squish) both; }
+.ub-when { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 40px; border-radius: 10px; background: rgba(255, 255, 255, .75); line-height: 1; }
+.ub-when b { font-family: var(--num-font); font-weight: 400; font-size: 18px; color: var(--ink); }
+.ub-when small { font-size: 9.5px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; color: #e0457f; margin-top: 2px; }
+.ub-name { min-width: 0; font-weight: 700; font-size: 13.5px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ub-name small { display: block; font-weight: 550; font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; }
+.ub-amt { font-family: var(--num-font); font-weight: 400; font-size: 19px; color: var(--ink); }
+
+.score-card { display: flex; flex-direction: column; gap: 8px; }
+.sc-name { font-weight: 750; font-size: clamp(17px, 6cqw, 24px); letter-spacing: -0.02em; color: var(--ink); line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-nums { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.sc-nums b { font-family: var(--num-font); font-weight: 400; font-size: clamp(30px, min(13cqw, 24cqh), 50px); line-height: .95; color: var(--accent); animation: numPop 700ms var(--squish) both; }
+.sc-nums span { font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.sc-bar { height: 10px; border-radius: 99px; background: rgba(35, 23, 43, .08); overflow: hidden; }
+.sc-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--gold), var(--accent)); transition: width 900ms var(--spring); }
+.sc-left { margin: 0; font-size: 12.5px; color: var(--ink-2); font-weight: 550; }
+.score-card.done .sc-bar i { background: var(--accent); }
+@container (max-height: 120px) { .sc-left { display: none; } }
+.strip-pop > .glass { background: none; border: 0; box-shadow: none; padding: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* Settings: today's limit, paydays, next score */
+.room-picks { display: flex; flex-direction: column; gap: 2px; }
+.room-math { font-size: 13px; line-height: 1.45; color: var(--ink-2); font-weight: 600; padding: 10px 14px; border-radius: 14px; background: rgba(255, 255, 255, .55); }
+.pay-kinds { flex-wrap: wrap; }
+.pay-kinds .clear { opacity: .7; }
+.pay-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; max-width: 360px; }
+.pay-days button { height: 34px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .6); font: inherit; font-weight: 700; font-size: 13px; color: var(--ink-2); cursor: pointer; transition: transform 220ms var(--squish), background 160ms; }
+.pay-days button:hover { background: rgba(255, 255, 255, .9); }
+.pay-days button:active { transform: scale(.9); }
+.pay-days button.on { background: var(--accent); color: #fff; }
+.pay-days button.last { grid-column: span 5; }
+.paycount > *, .bills-card > .kick, .score-card > *, .objective > * { flex: none; }
+.ub-list li { flex: none; }
+.ub-list { mask-image: linear-gradient(180deg, #000 calc(100% - 16px), transparent); -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 16px), transparent); padding-bottom: 12px; }
+.paycount .pc-sub { font-size: 12.5px; color: var(--ink-3); font-weight: 600; margin: 0; }
+
+/* Pace rings: green while the money keeps up with the days, orange when spending runs ahead; the tick is where the time is */
+.hbadge .tick { stroke: var(--ink); stroke-width: 3; stroke-linecap: round; opacity: .75; }
+.hbadge.good .fill { stroke: #1f9a5f; }
+.hbadge.warn .fill { stroke: #f08a24; }
+.hbadge.warn .hpct small { color: #c4620e; }
+/* headings that Settings jumps to clear the sticky tab bar */
+.heist .sheet-body h3 { scroll-margin-top: 64px; }

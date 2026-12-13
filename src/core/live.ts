@@ -4,7 +4,8 @@
 import { accountBalance, billsForMonth, latestCheckin, type BillDue } from './budget';
 import { type Cents, divCents, fmt, fmtExact, sum } from './money';
 import { type Day, addDays, addMonths, daysBetween, daysInMonth, monthOf, parts, shortDay, today } from './dates';
-import type { Account, AccountKind, AccountMeta, Bill, BudgetData, FourSlot, Tier, TilePlace, Wish } from './types';
+import type { Account, AccountKind, AccountMeta, Bill, BudgetData, FourSlot, RingKind, Tier, TilePlace, Wish } from './types';
+import { payLook } from './payday';
 
 export const PALETTE = ['#3d6fe0', '#e2662b', '#2a9d62', '#8a5cf0', '#d8468c', '#0f9aa6', '#c99a14', '#6b7280'];
 export const KIND_LABEL: Record<AccountKind, string> = {
@@ -143,28 +144,135 @@ export function daysToGo(day: Day): number {
 }
 
 export interface Room {
-  perDayCents: Cents; totalCents: Cents;
-  /** Days until the soonest refill, today included. */
+  perDayCents: Cents;
+  /** What the counted accounts hold, before bills come out. */
+  totalCents: Cents;
+  /** Days until the soonest refill or payday, today included. */
   days: number; next: Day;
   /** What the spending accounts held right after their last refills, when every one of them is known. */
   startCents: Cents | null;
   counted: LiveAccount[]; missing: LiveAccount[];
+  /** Bills still due before money comes in, paid from the counted accounts, taken out first. */
+  billsCents: Cents;
+  /** Each counted account's share of the math. */
+  pieces: RoomPiece[];
+}
+export interface RoomPiece { l: LiveAccount; cents: Cents; billsCents: Cents; days: number; perDayCents: Cents }
+
+/** Unpaid bills due from one day up to (not including) another, soonest first. */
+export function billsBetween(data: BudgetData, from: Day, to: Day): BillDue[] {
+  const out: BillDue[] = [];
+  const first = monthOf(from);
+  for (let i = 0; i < 4; i++) {
+    const m = addMonths(first, i);
+    if (`${m}-01` >= to) break;
+    for (const b of billsForMonth(data, m, from)) {
+      if (b.due < from || b.due >= to || b.status === 'paid' || data.settings.billsPaid?.[b.bill.id] === m) continue;
+      if (m === first && billPaymentMatch(data, b.bill, from, [b.bill.accountId])) continue;
+      out.push(b);
+    }
+  }
+  return out.sort((a, b) => a.due.localeCompare(b.due) || b.bill.amountCents - a.bill.amountCents);
 }
 
-/** What you can spend each day: each spending account's balance spread over the days until it's refilled. */
+/** Which accounts count toward today's limit: the ones picked in settings, or every Spending account. */
+export function roomAccounts(data: BudgetData, day: Day): LiveAccount[] {
+  const all = liveAccounts(data, day);
+  const pick = data.settings.room?.accounts ?? [];
+  const picked = pick.length ? all.filter((l) => pick.includes(l.account.id)) : [];
+  return picked.length ? picked : ofKind(all, 'spending');
+}
+
+/**
+ * What you can spend each day: what the counted accounts hold, less bills still due from them before money comes in,
+ * spread over the days until then. With paydays set, every account runs to the next payday; without, each runs to its own refill.
+ */
 export function todaysRoom(data: BudgetData, day: Day): Room | null {
-  const spending = ofKind(liveAccounts(data, day), 'spending');
-  if (!spending.length) return null;
-  const counted = spending.filter((l) => l.cents !== null);
-  const totalCents = sum(counted.map((l) => Math.max(l.cents!, 0)));
-  const perDayCents = sum(counted.map((l) => divCents(Math.max(l.cents!, 0), l.refill?.days ?? daysToGo(day))));
+  const pool = roomAccounts(data, day);
+  if (!pool.length) return null;
+  const counted = pool.filter((l) => l.cents !== null);
+  let pay = payLook(data.settings.pay, day);
+  // Payday today: that money is already in, so the stretch runs to the payday after.
+  if (pay && pay.days === 0) pay = payLook(data.settings.pay, addDays(day, 1));
+  const minus = data.settings.room?.minusBills ?? true;
+  const pieces: RoomPiece[] = counted.map((l) => {
+    const next = pay?.next ?? l.refill?.next ?? `${addMonths(monthOf(day), 1)}-01`;
+    const days = Math.max(1, pay ? daysBetween(day, pay.next) : l.refill?.days ?? daysToGo(day));
+    const cents = Math.max(l.cents!, 0);
+    const due = minus ? sum(billsBetween(data, day, next).filter((b) => b.bill.accountId === l.account.id).map((b) => b.bill.amountCents)) : 0;
+    const billsCents = Math.min(due, cents);
+    return { l, cents, billsCents, days, perDayCents: divCents(cents - billsCents, days) };
+  });
   const soonest = counted.map((l) => l.refill!).filter(Boolean).sort((a, b) => a.next.localeCompare(b.next))[0];
+  const next = pay?.next ?? soonest?.next ?? `${addMonths(monthOf(day), 1)}-01`;
   const starts = counted.map((l) => l.refill?.startCents ?? null);
   const startCents = counted.length && starts.every((c) => c !== null) ? sum(starts as Cents[]) : null;
   return {
-    perDayCents, totalCents, days: soonest?.days ?? daysToGo(day), next: soonest?.next ?? `${addMonths(monthOf(day), 1)}-01`,
-    startCents, counted, missing: spending.filter((l) => l.cents === null),
+    perDayCents: sum(pieces.map((p) => p.perDayCents)), totalCents: sum(pieces.map((p) => p.cents)),
+    days: pay ? Math.max(1, daysBetween(day, pay.next)) : soonest?.days ?? daysToGo(day), next,
+    startCents, counted, missing: pool.filter((l) => l.cents === null), billsCents: sum(pieces.map((p) => p.billsCents)), pieces,
   };
+}
+
+export interface ScoreLook { name: string; targetCents: Cents; cents: Cents; share: number; leftCents: Cents; account: Account; done: boolean }
+
+/** Next score: how close the one thing you're saving for is, from what sits in its account. */
+export function scoreLook(data: BudgetData, day: Day): ScoreLook | null {
+  const g = data.settings.score;
+  if (!g || !g.name.trim() || g.targetCents <= 0) return null;
+  const a = data.accounts.find((x) => x.id === g.accountId);
+  if (!a) return null;
+  const cents = Math.max(0, liveAccount(data, a, day).cents ?? 0);
+  return { name: g.name.trim(), targetCents: g.targetCents, cents, share: Math.min(1, cents / g.targetCents), leftCents: Math.max(0, g.targetCents - cents), account: a, done: cents >= g.targetCents };
+}
+
+export const RING_LABEL: Record<RingKind, string> = { pace: 'Pace', tier: 'To next tier', left: 'Left since payday', spare: 'Spare after bills', none: 'No ring' };
+
+/** What an account's ring shows: your pick, or pace for spending, the next tier for savings, spare for bills. */
+export function ringKindFor(data: BudgetData, a: Account, kind: AccountKind): RingKind {
+  const pick = data.settings.rings?.[a.id];
+  if (pick) return pick;
+  return kind === 'spending' ? 'pace' : kind === 'savings' ? 'tier' : kind === 'bills' ? 'spare' : 'none';
+}
+
+export interface PaceLook { start: Day; end: Day; startCents: Cents; moneyShare: number; timeShare: number; onPace: boolean; aheadCents: Cents }
+
+/**
+ * Pace: how much of the money is left next to how much of the time is left, from the last payday (or the end of last month)
+ * to the next payday (or the end of this month). On pace while the money left keeps up with the days left.
+ */
+export function paceLook(data: BudgetData, day: Day, l: LiveAccount): PaceLook | null {
+  if (l.cents === null) return null;
+  let p = payLook(data.settings.pay, day);
+  if (p && p.days === 0) p = payLook(data.settings.pay, addDays(day, 1));
+  const start = p ? p.prev : addDays(`${monthOf(day)}-01`, -1);
+  const end = p ? p.next : `${addMonths(monthOf(day), 1)}-01`;
+  let startCents = balanceOn(data, l.account.id, start)?.cents ?? 0;
+  // Money that came in after the period started (a late paycheck, a transfer in) counts as part of the start.
+  if (l.refill?.last && l.refill.last > start && l.refill.last <= day && l.refill.startCents) startCents = Math.max(startCents, l.refill.startCents);
+  if (startCents <= 0) return null;
+  const span = Math.max(1, daysBetween(start, end));
+  const timeShare = Math.min(1, Math.max(0, daysBetween(day, end) / span));
+  const moneyShare = Math.min(1, Math.max(0, l.cents / startCents));
+  const aheadCents = Math.round(startCents * timeShare) - l.cents;
+  return { start, end, startCents, moneyShare, timeShare, onPace: moneyShare >= timeShare - 0.03, aheadCents };
+}
+
+/** The per-day math in words: "$436 in Joint Checking and Matts Personal, less $89 of bills due, over 19 days." */
+export function roomMath(data: BudgetData, r: Room): string {
+  if (!r.pieces.length) return '';
+  const names = (ps: RoomPiece[]) => {
+    const n = ps.map((p) => nick(data, p.l.account));
+    return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}` : n[0];
+  };
+  const one = (ps: RoomPiece[]) => {
+    const cents = sum(ps.map((p) => p.cents));
+    const bills = sum(ps.map((p) => p.billsCents));
+    const d = ps[0].days;
+    return `${fmt(cents)} in ${names(ps)}${bills ? `, less ${fmt(bills)} of bills due,` : ''} over ${d} ${d === 1 ? 'day' : 'days'}`;
+  };
+  if (r.pieces.every((p) => p.days === r.pieces[0].days)) return `${one(r.pieces)} is ${fmtExact(r.perDayCents)} a day.`;
+  return `${r.pieces.map((p) => `${one([p])} (${fmtExact(p.perDayCents)} a day)`).join(', plus ')}.`;
 }
 
 /** How far through the stretch between refills you are, 0 to 1, for the even-pace marker. */
@@ -271,9 +379,7 @@ export function affordLive(data: BudgetData, day: Day, amountCents: Cents, accou
       return { ok: true, answer: `Yes. ${name} drops to ${fmt(after)}, about ${fmtExact(divCents(after, days))} a day until ${shortDay(l.refill?.next ?? addDays(day, days))}.`, tradeoffs };
     }
     if (l.meta.kind === 'savings') {
-      const s = savingsHealth(data, day);
-      const months = s && s.months !== null ? (s.cents - amountCents) / s.costCents : null;
-      return { ok: true, answer: `Yes. ${name} drops to ${fmt(after)}${months !== null ? `, which still covers about ${monthsText(months)} of costs` : ''}.`, tradeoffs };
+      return { ok: true, answer: `Yes. ${name} drops to ${fmt(after)}.`, tradeoffs };
     }
     if (l.meta.kind === 'bills') {
       const b = billsLeft(data, day);
@@ -315,10 +421,8 @@ export function healthLine(data: BudgetData, day: Day): string {
   const parts: string[] = [];
   const b = billsLeft(data, day);
   const r = todaysRoom(data, day);
-  const s = savingsHealth(data, day);
   if (b && b.cushionCents !== null) parts.push(b.due.length === 0 ? 'Every bill this month is behind you' : b.cushionCents >= 0 ? 'Bills are covered' : `Bills are ${fmt(-b.cushionCents)} short`);
   if (r && r.counted.length) parts.push(`you have ${fmtExact(r.perDayCents)} a day to spend`);
-  if (s && s.months !== null) parts.push(`savings covers about ${monthsText(s.months)}`);
   if (!parts.length) return 'Link an account to see how things stand.';
   const first = parts[0][0].toUpperCase() + parts[0].slice(1);
   if (parts.length === 1) return `${first}.`;
