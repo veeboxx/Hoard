@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fourAccounts, affordLive, billsLeft, refillFor, monthlyCost, collides, daysToGo, defaultLayout, guessKind, healthLine, layoutFor, savingsHealth, settle, tileSpecs, todaysRoom } from './live';
+import { fourAccounts, affordLive, billsLeft, refillFor, monthlyCost, collides, daysToGo, defaultLayout, guessKind, healthLine, layoutFor, monthsText, savingsHealth, settle, tileSpecs, todaysRoom } from './live';
 import { DEFAULT_SETTINGS, type Account, type BudgetData, type Checkin } from './types';
 
 const DAY = '2026-12-11';
@@ -91,6 +91,17 @@ describe('Clack dashboard math', () => {
 
   it('writes one line on how things stand', () => {
     expect(healthLine(data(), DAY)).toMatch(/^Bills are covered, you have \$21\.43 a day to spend, and savings covers about 7 months\.$/);
+  });
+
+  it('keeps the savings months believable', () => {
+    expect(monthsText(0.5)).toBe('2 weeks');
+    expect(monthsText(2.3)).toBe('2.5 months');
+    expect(monthsText(9.4)).toBe('9 months');
+    expect(monthsText(2456.5)).toBe('204 years');
+    // No bills and no spending seen: the cost guess is near zero, so no months at all.
+    const d = data(); d.bills = [];
+    expect(savingsHealth(d, DAY)!.months).toBeNull();
+    expect(healthLine(d, DAY)).not.toContain('savings covers');
   });
 });
 

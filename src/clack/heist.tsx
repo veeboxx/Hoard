@@ -300,6 +300,9 @@ function Objective({ data, day }: { data: BudgetData; day: Day }) {
 
 const STAR = 'M12 2.4l2.85 6.05 6.65.75-4.95 4.5 1.4 6.55L12 16.95 6.05 20.25l1.4-6.55L2.5 9.2l6.65-.75z';
 
+/** A few words to sit beside the stars, so five empty ones don't read as a broken tile. */
+const heatShort = (n: number) => (n === 0 ? 'No heat' : `Heat ${n} of 5`);
+
 export function Stars({ n, title }: { n: number; title?: string }) {
   return (
     <div className={`stars s${n}`} title={title} aria-label={`Heat ${n} of 5`}>
@@ -348,7 +351,7 @@ function useWindowSize() {
   return size;
 }
 
-function Readouts({ data, day, heatOn, cols = 1 }: { data: BudgetData; day: Day; heatOn: boolean; cols?: number }) {
+function Readouts({ data, day, heatOn, cols = 1, half = false }: { data: BudgetData; day: Day; heatOn: boolean; cols?: number; half?: boolean }) {
   const { lastSync } = useClack();
   const four = fourAccounts(data);
   const order: FourSlot[] = ['savings', 'main', 'living', 'fun'];
@@ -359,8 +362,8 @@ function Readouts({ data, day, heatOn, cols = 1 }: { data: BudgetData; day: Day;
   // Each big row takes one share of the height, each small one about two thirds, the stars half.
   const rows = Math.ceil(main.length / cols) + Math.ceil(others.length / cols) * 0.62 + (heat ? 0.5 : 0) + (lastSync ? 0.25 : 0);
   return (
-    <div className={`heist-right ${cols > 1 ? 'cols' : ''}`} style={{ ['--rows' as string]: Math.max(rows, cols > 1 ? 2 : 3) }}>
-      {heat && <div className="hheat"><Stars n={heat.stars} title={heatLine(heat)} /></div>}
+    <div className={`heist-right ${cols > 1 ? 'cols' : ''} ${half ? 'half' : ''}`} style={{ ['--rows' as string]: half ? rows : Math.max(rows, cols > 1 ? 2 : 3) }}>
+      {heat && <div className="hheat"><Stars n={heat.stars} title={heatLine(heat)} />{half && <span className="hheat-line">{heatShort(heat.stars)}</span>}</div>}
       {main.map((slot) => <Readout key={slot} data={data} day={day} l={liveAccount(data, four[slot]!, day)} slot={slot} />)}
       {others.map((l) => <Readout key={l.account.id} data={data} day={day} l={l} slot={null} small />)}
       {lastSync && <div className="hsync">Updated {ago(lastSync)}</div>}
@@ -381,7 +384,7 @@ function Strip({ data, day, hud }: { data: BudgetData; day: Day; hud: HudToggles
       <div className="glass heist-strip">
         {r && r.counted.length > 0 && <div className="schip"><span className="sk">Today</span><b className="n">{fmtExact(r.perDayCents)}</b></div>}
         {t && <button className={`schip ${open === 'tiers' ? 'on' : ''}`} onClick={() => toggle('tiers')}><span className="sk">Tier</span><b>{t.reached >= 0 ? t.list[t.reached].name : 'None yet'}</b>{t.next && <span className="sbar"><i style={{ width: `${Math.round(t.share * 100)}%` }} /></span>}</button>}
-        {heat && <div className="schip"><Stars n={heat.stars} title={heatLine(heat)} /></div>}
+        {heat && <div className="schip" title={heatLine(heat)}><span className="sk">Heat</span><Stars n={heat.stars} /></div>}
         {looks.length > 0 && <button className={`schip ${open === 'missions' ? 'on' : ''}`} onClick={() => toggle('missions')}><span className="sk">Missions</span><b>{live} of {looks.length}</b></button>}
         <button className={`schip ${open === 'afford' ? 'on' : ''}`} onClick={() => toggle('afford')}><span className="sk">Can I</span><b>afford it?</b></button>
       </div>
@@ -399,8 +402,27 @@ function Strip({ data, day, hud }: { data: BudgetData; day: Day; hud: HudToggles
 export function HeistView({ data, day }: { data: BudgetData; day: Day }) {
   const hud = hudOf(data);
   const { w, h } = useWindowSize();
-  const compact = w < COMPACT.w || h < COMPACT.h;
+  // Narrow but tall, like half a Mac screen side by side with another app: one scrolling column.
+  const half = w < COMPACT.w && h >= COMPACT.h;
+  const compact = !half && (w < COMPACT.w || h < COMPACT.h);
   const hasWishes = hud.cooldown && (data.settings.wishes ?? []).length > 0;
+  if (half) {
+    return (
+      <div className="heist-body half">
+        <Readouts data={data} day={day} heatOn={hud.heat} cols={w >= 660 ? 2 : 1} half />
+        {hud.tiers && <TiersHero data={data} day={day} />}
+        <div className="half-cards">
+          <Objective data={data} day={day} />
+          <section className="glass afford-card">
+            <div className="kick">Can I afford it?</div>
+            <Afford data={data} size="m" />
+            {hasWishes && <div className="cool-in"><div className="kick sub">Cooling down</div><Wishes data={data} size="m" /></div>}
+          </section>
+          {hud.missions && <section className="glass missions-card"><div className="kick">Missions this week</div><Missions data={data} day={day} /></section>}
+        </div>
+      </div>
+    );
+  }
   if (compact) {
     return (
       <div className="heist-body compact">

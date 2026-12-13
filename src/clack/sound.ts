@@ -31,38 +31,77 @@ async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRe
   });
 }
 
-export interface SoundFile { name: string; blob: Blob }
+/** Your file, kept as raw bytes: older saves kept a Blob, which still reads fine. */
+export interface SoundFile { name: string; bytes?: ArrayBuffer; type?: string; blob?: Blob }
 interface SoundPrefs { on: boolean; volume: number }
 
-export const saveSound = (kind: SoundKind, f: SoundFile) => tx('readwrite', (s) => s.put(f, kind));
-export const clearSound = (kind: SoundKind) => tx('readwrite', (s) => s.delete(kind));
+export const saveSound = async (kind: SoundKind, file: File) => {
+  const bytes = await file.arrayBuffer();
+  decoded.delete(kind);
+  return tx('readwrite', (s) => s.put({ name: file.name, type: file.type, bytes } satisfies SoundFile, kind));
+};
+export const clearSound = (kind: SoundKind) => { decoded.delete(kind); return tx('readwrite', (s) => s.delete(kind)); };
 export const loadSound = (kind: SoundKind) => tx<SoundFile | undefined>('readonly', (s) => s.get(kind)).catch(() => undefined);
 
-const urls = new Map<SoundKind, { blob: Blob; url: string }>();
+// Your files play through Web Audio, the same way the built-in sounds do. They used to go
+// through an <audio> element, which the Mac refused after the wait to read the file (the click
+// no longer counted) and the app's security rules refused for blob: addresses, so every upload
+// quietly fell back to the built-in sound.
+const decoded = new Map<SoundKind, { key: string; buf: AudioBuffer }>();
 let lastPlayed = 0;
 /** When any of the three last started, so two don't pile up. */
 export const msSinceSound = () => Date.now() - lastPlayed;
+
+async function bufferFor(kind: SoundKind, f: SoundFile): Promise<AudioBuffer> {
+  const bytes = f.bytes ?? (f.blob ? await f.blob.arrayBuffer() : null);
+  if (!bytes) throw new Error('empty sound');
+  const key = `${f.name}:${bytes.byteLength}`;
+  const hit = decoded.get(kind);
+  if (hit?.key === key) return hit.buf;
+  // decodeAudioData takes the buffer over, so hand it a copy.
+  const buf = await audio().decodeAudioData(bytes.slice(0));
+  decoded.set(kind, { key, buf });
+  return buf;
+}
 
 /** Plays one of the three at your volume, when sound is on (or always, for the Play buttons). */
 export async function playSound(kind: SoundKind, sound: SoundPrefs | undefined, force = false) {
   if (!force && (!sound?.on || !sound.volume)) return;
   const volume = sound?.volume ?? 60;
   lastPlayed = Date.now();
+  // Wake the audio before the first await, while a click still counts as you asking for sound.
+  try { const ac = audio(); if (ac.state === 'suspended') ac.resume().catch(() => {}); } catch { /* no audio here */ }
   const f = await loadSound(kind);
   if (!f) { STAND_INS[kind](volume); return; }
-  let u = urls.get(kind);
-  if (u?.blob !== f.blob) { if (u) URL.revokeObjectURL(u.url); u = { blob: f.blob, url: URL.createObjectURL(f.blob) }; urls.set(kind, u); }
-  const a = new Audio(u.url);
-  a.volume = Math.max(0, Math.min(1, volume / 100));
-  a.play().catch(() => STAND_INS[kind](volume));
+  try {
+    const buf = await bufferFor(kind, f);
+    const ac = audio();
+    if (ac.state === 'suspended') await ac.resume().catch(() => {});
+    const src = ac.createBufferSource(); src.buffer = buf;
+    const g = ac.createGain(); g.gain.value = Math.max(0, Math.min(1, volume / 100));
+    src.connect(g); g.connect(ac.destination);
+    src.onended = () => g.disconnect();
+    src.start();
+  } catch {
+    // A file Web Audio can't read: say so with the built-in sound rather than silence.
+    STAND_INS[kind](volume);
+  }
+}
+
+/** Plays your file once and tells you whether it worked, for the Settings sheet. */
+export async function canPlay(kind: SoundKind): Promise<boolean> {
+  const f = await loadSound(kind);
+  if (!f) return false;
+  try { await bufferFor(kind, f); return true; } catch { return false; }
 }
 
 let ctx: AudioContext | null = null;
+const audio = () => (ctx ??= new AudioContext());
 
 /** Sets up a short burst of tones on a fresh master gain. */
 function synth(volume: number, level: number, draw: (tone: Tone, noise: (at: number, len: number, freq: number, peak: number) => void) => void) {
   try {
-    const ac = (ctx ??= new AudioContext());
+    const ac = audio();
     if (ac.state === 'suspended') ac.resume().catch(() => {});
     const master = ac.createGain();
     master.gain.value = Math.max(0, Math.min(1, volume / 100)) * level;

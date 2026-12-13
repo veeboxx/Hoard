@@ -221,6 +221,9 @@ export function monthlyCost(data: BudgetData, day: Day): Cents {
   return bills + Math.round((-sum(out.map((t) => t.amountCents)) / span) * 30.4);
 }
 
+/** Below this a month's costs can't be real: the app just hasn't seen enough bills or spending yet. */
+const MIN_MONTHLY_COST = 20000;
+
 export interface SavingsHealth { accounts: LiveAccount[]; cents: Cents; growthCents: Cents | null; since: Day | null; costCents: Cents; months: number | null }
 
 export function savingsHealth(data: BudgetData, day: Day): SavingsHealth | null {
@@ -247,7 +250,8 @@ export function savingsHealth(data: BudgetData, day: Day): SavingsHealth | null 
     if (from !== null && (since === null || from > since)) since = from;
   }
   const costCents = monthlyCost(data, day);
-  return { accounts, cents, growthCents: growth, since, costCents, months: costCents > 0 ? cents / costCents : null };
+  // With no bills entered and little spending seen, the cost guess is a few dollars and the months come out absurd, so say nothing.
+  return { accounts, cents, growthCents: growth, since, costCents, months: costCents >= MIN_MONTHLY_COST ? cents / costCents : null };
 }
 
 export interface LiveAfford { ok: boolean | null; answer: string; tradeoffs: string[] }
@@ -268,7 +272,7 @@ export function affordLive(data: BudgetData, day: Day, amountCents: Cents, accou
     }
     if (l.meta.kind === 'savings') {
       const s = savingsHealth(data, day);
-      const months = s && s.costCents > 0 ? (s.cents - amountCents) / s.costCents : null;
+      const months = s && s.months !== null ? (s.cents - amountCents) / s.costCents : null;
       return { ok: true, answer: `Yes. ${name} drops to ${fmt(after)}${months !== null ? `, which still covers about ${monthsText(months)} of costs` : ''}.`, tradeoffs };
     }
     if (l.meta.kind === 'bills') {
@@ -301,7 +305,8 @@ function coverFrom(data: BudgetData, ls: LiveAccount[], accountId: string, short
 
 export function monthsText(m: number): string {
   if (m < 1) return `${Math.max(1, Math.round(m * 4))} ${Math.round(m * 4) === 1 ? 'week' : 'weeks'}`;
-  const r = Math.round(m * 2) / 2;
+  if (m >= 24) return `${Math.floor(m / 12)} years`;
+  const r = m >= 6 ? Math.round(m) : Math.round(m * 2) / 2;
   return `${r % 1 ? r.toFixed(1) : r} ${r === 1 ? 'month' : 'months'}`;
 }
 

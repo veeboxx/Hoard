@@ -13,7 +13,7 @@ import { Field, MoneyInput, Seg, Sheet } from '../ui/kit';
 import { SecretField } from '../views/Settings';
 import { useClack, type SettingsTab } from './ctx';
 import { BACKDROPS, Glyph, ICONS, ICON_LABEL, SLOT_COLOR, SLOT_PLACEHOLDER, clearNumberFont, hudOf, iconFor, loadNumberFont, moneySplash, numberFontName, saveNumberFont } from './heist';
-import { SOUND_KINDS, clearSound, loadSound, playSound, saveSound, type SoundKind } from './sound';
+import { SOUND_KINDS, canPlay, clearSound, loadSound, playSound, saveSound, type SoundKind } from './sound';
 
 const KINDS: AccountKind[] = ['spending', 'bills', 'savings', 'show', 'hide'];
 const KIND_HINT: Record<AccountKind, string> = {
@@ -519,7 +519,8 @@ function SoundRow({ kind, volume }: { kind: SoundKind; volume: number }) {
         const f = e.target.files?.[0]; e.target.value = '';
         if (!f) return;
         if (f.size > 8 * 1024 * 1024) { toast('That file is over 8 MB. A short clip works best.'); return; }
-        await saveSound(kind, { name: f.name, blob: f });
+        try { await saveSound(kind, f); } catch { toast("StashMe couldn't keep that file. Try it again, or a different one."); return; }
+        if (!(await canPlay(kind))) { await clearSound(kind); setName(null); toast(`StashMe can't play ${f.name}. An MP3, M4A or WAV file works.`); return; }
         setName(f.name);
         playSound(kind, { on: true, volume }, true);
       }} />
