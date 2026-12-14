@@ -455,7 +455,7 @@ function UpcomingBills({ data, day }: { data: BudgetData; day: Day }) {
               const n = daysBetween(day, b.due);
               return (
                 <li key={`${b.bill.id}:${b.due}`}>
-                  <span className="ub-when"><b>{n === 0 ? 'Today' : n === 1 ? 'Tmrw' : shortDay(b.due).replace(/^\w+ /, '')}</b><small>{n === 0 || n === 1 ? shortDay(b.due) : shortDay(b.due).split(' ')[0]}</small></span>
+                  <span className="ub-when"><b className={n <= 1 ? 'word' : ''}>{n === 0 ? 'Today' : n === 1 ? 'Tmrw' : shortDay(b.due).replace(/^\w+ /, '')}</b><small>{n === 0 || n === 1 ? shortDay(b.due) : shortDay(b.due).split(' ')[0]}</small></span>
                   <span className="ub-name">{b.bill.name}{a && <small>from {nick(data, a)}</small>}</span>
                   <b className="ub-amt">{b.bill.isEstimate ? '~' : ''}{fmt(b.bill.amountCents)}</b>
                 </li>
