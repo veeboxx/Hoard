@@ -795,3 +795,9 @@ button.schip:active { transform: scale(1.04, .93); }
 .stars.play svg.lit { animation: starIn 600ms var(--squish) both; }
 .stars.play.s4 svg.lit, .stars.play.s5 svg.lit { animation: starIn 600ms var(--squish) both, starBlink 1.1s ease-in-out 3; }
 .stars.play svg.lit:nth-child(5) { animation-delay: 0ms, 700ms; } .stars.play svg.lit:nth-child(4) { animation-delay: 80ms, 700ms; } .stars.play svg.lit:nth-child(3) { animation-delay: 160ms, 700ms; } .stars.play svg.lit:nth-child(2) { animation-delay: 240ms, 700ms; } .stars.play svg.lit:nth-child(1) { animation-delay: 320ms, 700ms; }
+
+/* The name pill never runs past the left edge: the number column shrinks to the space there is, and the note after the name trims first. */
+.hrow { width: 100%; grid-template-columns: minmax(0, max-content) auto; }
+.hrow.nobadge { grid-template-columns: minmax(0, max-content); }
+.hlbl b { flex: none; }
+.hlbl em { min-width: 0; }

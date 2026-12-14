@@ -228,13 +228,13 @@ export function scoreLook(data: BudgetData, day: Day): ScoreLook | null {
 
 export const RING_LABEL: Record<RingKind, string> = { pace: 'Pace', tier: 'To next tier', left: 'Left since payday', spare: 'Spare after bills', none: 'No ring' };
 
-/** What an account's ring shows: your pick, or what's left for spending, the next tier for savings, spare for bills.
- *  Pace is set aside for now (its colors weren't reading right), so an old Pace pick shows what's left instead. */
+/** What an account's ring shows. Only savings get one now, the share of the way to the next tier; you can turn it off.
+ *  Older picks (pace, what's left, spare after bills) read as no ring, since a filled ring on a spending account didn't mean much. */
 export function ringKindFor(data: BudgetData, a: Account, kind: AccountKind): RingKind {
   const pick = data.settings.rings?.[a.id];
-  if (pick === 'pace') return 'left';
-  if (pick) return pick;
-  return kind === 'spending' ? 'left' : kind === 'savings' ? 'tier' : kind === 'bills' ? 'spare' : 'none';
+  if (pick === 'none') return 'none';
+  if (pick === 'tier') return 'tier';
+  return kind === 'savings' ? 'tier' : 'none';
 }
 
 export interface PaceLook { start: Day; end: Day; startCents: Cents; moneyShare: number; timeShare: number; onPace: boolean; aheadCents: Cents }

@@ -9,7 +9,7 @@ import { FOUR_KIND, FOUR_LABEL, FOUR_SLOTS, KIND_LABEL, PALETTE, TIER_SETS, four
 import { missionTitle, weekdayName, HEAT_LEVELS, heatLevel, heatLine } from '../core/game';
 import type { Account, AccountKind, AccountMeta, AcctIcon, Bill, FourSlot, HudToggles, Mission, PaySchedule, RingKind, Role, Tier } from '../core/types';
 
-const RING_KINDS: RingKind[] = ['tier', 'left', 'spare', 'none'];
+const RING_KINDS: RingKind[] = ['tier', 'none'];
 import { plaid, type PlaidAccount } from '../native';
 import { linkBank } from '../plaid';
 import { isTauri, store, useData } from '../store';
@@ -178,11 +178,13 @@ function AccountRow({ a, day }: { a: Account; day: string }) {
         </div>
         <span className="faint small">{KIND_HINT[meta.kind]}</span>
       </div>
-      <div className="row wrap">
-        <span className="small muted">Ring</span>
-        <Seg value={ringKindFor(data, a, meta.kind)} onChange={(v) => store.saveSettings({ ...store.data.settings, rings: { ...store.data.settings.rings, [a.id]: v } })}
-          options={RING_KINDS.filter((k) => k !== 'spare' || meta.kind === 'bills').map((k) => [k, RING_LABEL[k]] as [RingKind, string])} />
-      </div>
+      {meta.kind === 'savings' && (
+        <div className="row wrap">
+          <span className="small muted">Ring</span>
+          <Seg value={ringKindFor(data, a, meta.kind)} onChange={(v) => store.saveSettings({ ...store.data.settings, rings: { ...store.data.settings.rings, [a.id]: v } })}
+            options={RING_KINDS.map((k) => [k, RING_LABEL[k]] as [RingKind, string])} />
+        </div>
+      )}
       <div className="row wrap">
         {a.plaidAccountId ? <span className="pill good">Linked</span> : (
           <>
