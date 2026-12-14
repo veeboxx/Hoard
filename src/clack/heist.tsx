@@ -487,9 +487,10 @@ const STAR = 'M12 2.4l2.85 6.05 6.65.75-4.95 4.5 1.4 6.55L12 16.95 6.05 20.25l1.
 /** A few words to sit beside the stars, so five empty ones don't read as a broken tile. */
 const heatShort = (n: number) => (n === 0 ? 'No heat' : `Heat ${n} of 5`);
 
-export function Stars({ n, title }: { n: number; title?: string }) {
+/** Still by default; give it play to run the light-up once (it replays whenever play changes). */
+export function Stars({ n, title, play }: { n: number; title?: string; play?: number }) {
   return (
-    <div className={`stars s${n}`} title={title} aria-label={`Heat ${n} of 5`}>
+    <div key={play ?? 'still'} className={`stars s${n}${play ? ' play' : ''}`} title={title} aria-label={`Heat ${n} of 5`}>
       {/* Like a wanted level, stars light from the right, so the leftmost one is the last to go. */}
       {[0, 1, 2, 3, 4].map((k) => (
         <svg key={k} viewBox="0 0 24 24" className={k >= 5 - n ? 'lit' : ''} aria-hidden><path d={STAR} /></svg>
@@ -537,7 +538,7 @@ function useWindowSize() {
 }
 
 function Readouts({ data, day, heatOn, cols = 1, half = false }: { data: BudgetData; day: Day; heatOn: boolean; cols?: number; half?: boolean }) {
-  const { lastSync } = useClack();
+  const { lastSync, refreshed } = useClack();
   const four = fourAccounts(data);
   const order: FourSlot[] = ['savings', 'main', 'living', 'fun'];
   const fourIds = new Set(FOUR_SLOTS.map((k) => four[k]?.id).filter(Boolean) as string[]);
@@ -548,7 +549,7 @@ function Readouts({ data, day, heatOn, cols = 1, half = false }: { data: BudgetD
   const rows = Math.ceil(main.length / cols) + Math.ceil(others.length / cols) * 0.62 + (heat ? 0.5 : 0) + (lastSync ? 0.25 : 0);
   return (
     <div className={`heist-right ${cols > 1 ? 'cols' : ''} ${half ? 'half' : ''}`} style={{ ['--rows' as string]: half ? rows : Math.max(rows, cols > 1 ? 2 : 3) }}>
-      {heat && <div className="hheat"><Stars n={heat.stars} title={heatLine(heat)} />{half && <span className="hheat-line">{heatShort(heat.stars)}</span>}</div>}
+      {heat && <div className="hheat"><Stars n={heat.stars} title={heatLine(heat)} play={refreshed} />{half && <span className="hheat-line">{heatShort(heat.stars)}</span>}</div>}
       {main.map((slot) => <Readout key={slot} data={data} day={day} l={liveAccount(data, four[slot]!, day)} slot={slot} />)}
       {others.map((l) => <Readout key={l.account.id} data={data} day={day} l={l} slot={null} small />)}
       {lastSync && <div className="hsync">Updated {ago(lastSync)}</div>}
@@ -557,6 +558,7 @@ function Readouts({ data, day, heatOn, cols = 1, half = false }: { data: BudgetD
 }
 
 function Strip({ data, day, hud }: { data: BudgetData; day: Day; hud: HudToggles }) {
+  const { refreshed } = useClack();
   const [open, setOpen] = useState<'afford' | 'missions' | 'tiers' | 'bills' | 'score' | null>(null);
   const pay = hud.paycount ? payLook(data.settings.pay, day) : null;
   const bills = hud.bills && data.bills.some((b) => b.active) ? billsBetween(data, day, addDays(day, 35)) : null;
@@ -575,7 +577,7 @@ function Strip({ data, day, hud }: { data: BudgetData; day: Day; hud: HudToggles
         {pay && <div className="schip" title={payText(data.settings.pay!)}><span className="sk">Payday</span><b className="n">{pay.days === 0 ? 'Today' : `${pay.days}d`}</b></div>}
         {bills && <button className={`schip ${open === 'bills' ? 'on' : ''}`} onClick={() => toggle('bills')}><span className="sk">Next bill</span><b>{bills.length ? shortDay(bills[0].due) : 'None soon'}</b></button>}
         {score && <button className={`schip ${open === 'score' ? 'on' : ''}`} onClick={() => toggle('score')}><span className="sk">{score.name}</span><b className="n">{Math.round(score.share * 100)}%</b><span className="sbar"><i style={{ width: `${Math.round(score.share * 100)}%` }} /></span></button>}
-        {heat && <div className="schip" title={heatLine(heat)}><span className="sk">Heat</span><Stars n={heat.stars} title={heatLine(heat)} /></div>}
+        {heat && <div className="schip" title={heatLine(heat)}><span className="sk">Heat</span><Stars n={heat.stars} title={heatLine(heat)} play={refreshed} /></div>}
         {looks.length > 0 && <button className={`schip ${open === 'missions' ? 'on' : ''}`} onClick={() => toggle('missions')}><span className="sk">Missions</span><b>{live} of {looks.length}</b></button>}
         <button className={`schip ${open === 'afford' ? 'on' : ''}`} onClick={() => toggle('afford')}><span className="sk">Can I</span><b>afford it?</b></button>
       </div>

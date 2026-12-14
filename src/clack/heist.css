@@ -789,3 +789,9 @@ button.schip:active { transform: scale(1.04, .93); }
 .heat-levels .stars svg.lit { animation: none; }
 .heat-levels .stars svg.lit path { fill: #f2a516; stroke: #23172b; stroke-width: 1.4; }
 .heat-levels .stars path { fill: transparent; stroke: rgba(35, 23, 43, .3); }
+
+/* ---------- Heat stars sit still; they light up (and the top levels flash a few times) only once per refresh ---------- */
+.stars svg.lit, .stars.s4 svg.lit, .stars.s5 svg.lit { animation: none; }
+.stars.play svg.lit { animation: starIn 600ms var(--squish) both; }
+.stars.play.s4 svg.lit, .stars.play.s5 svg.lit { animation: starIn 600ms var(--squish) both, starBlink 1.1s ease-in-out 3; }
+.stars.play svg.lit:nth-child(5) { animation-delay: 0ms, 700ms; } .stars.play svg.lit:nth-child(4) { animation-delay: 80ms, 700ms; } .stars.play svg.lit:nth-child(3) { animation-delay: 160ms, 700ms; } .stars.play svg.lit:nth-child(2) { animation-delay: 240ms, 700ms; } .stars.play svg.lit:nth-child(1) { animation-delay: 320ms, 700ms; }

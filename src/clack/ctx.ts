@@ -11,6 +11,8 @@ export interface ClackActions {
   day: Day;
   syncing: boolean;
   lastSync: string | null;
+  /** Goes up by one on each refresh you asked for, or one that moved a balance. */
+  refreshed: number;
   health: SyncHealth;
   syncNow: () => void;
   settings: (tab?: SettingsTab) => void;

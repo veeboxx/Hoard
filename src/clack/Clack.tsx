@@ -54,6 +54,8 @@ export function ClackApp() {
   // Bank refresh: on open, on a timer, and when the window comes back.
   const linked = data.accounts.some((a) => a.plaidAccountId);
   const busy = useRef(false);
+  // Counts refreshes you asked for, or ones that moved a balance, so the heat stars can play once each time.
+  const [refreshed, setRefreshed] = useState(0);
   const last = useRef(lastSync ? Date.parse(lastSync) : 0);
   const syncNow = useCallback(async (quiet = false) => {
     if (!isTauri || busy.current || !store.data.accounts.some((a) => a.plaidAccountId)) return;
@@ -63,7 +65,7 @@ export function ClackApp() {
       await syncAll(store.data.settings.plaidEnv);
       const after = liveAccounts(store.data, today()).map((l) => `${l.account.id}:${l.cents}`).join();
       // A soft sound when a balance moved, or whenever you asked for the refresh yourself, unless the money-in splash already played one.
-      if (before !== after || !quiet) playUpdated(store.data.settings.sound);
+      if (before !== after || !quiet) { playUpdated(store.data.settings.sound); setRefreshed((n) => n + 1); }
       const now = new Date().toISOString();
       localStorage.setItem(SYNC_KEY, now);
       setLastSync(now); last.current = Date.now();
@@ -144,13 +146,13 @@ export function ClackApp() {
   }, [data.transactions, data.settings.missions, day, hud.missions]);
 
   const act: ClackActions = useMemo(() => ({
-    day, syncing, lastSync, health: { lastOk: lastSync, error: linked ? syncErr : null },
+    day, syncing, lastSync, refreshed, health: { lastOk: lastSync, error: linked ? syncErr : null },
     syncNow: () => syncNow(false),
     settings: (tab) => setSettingsTab(tab ?? 'accounts'),
     toast: showToast,
     celebrate,
     splash,
-  }), [day, syncing, lastSync, syncErr, linked, syncNow, showToast, celebrate, splash]);
+  }), [day, syncing, lastSync, syncErr, linked, syncNow, showToast, celebrate, splash, refreshed]);
 
   // Menu commands, and the same shortcuts in the browser preview.
   useEffect(() => {
