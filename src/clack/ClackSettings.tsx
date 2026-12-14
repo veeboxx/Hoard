@@ -6,18 +6,19 @@ import { shortDay } from '../core/dates';
 import { payDaysOf, payLook, payText } from '../core/payday';
 import { newId } from '../core/ops';
 import { FOUR_KIND, FOUR_LABEL, FOUR_SLOTS, KIND_LABEL, PALETTE, TIER_SETS, fourAccounts, guessKind, liveAccounts, metaFor, RING_LABEL, ringKindFor, nick, roomAccounts, roomMath, tierList, todaysRoom } from '../core/live';
-import { missionTitle, weekdayName } from '../core/game';
+import { missionTitle, weekdayName, HEAT_LEVELS, heatLevel, heatLine } from '../core/game';
 import type { Account, AccountKind, AccountMeta, AcctIcon, Bill, FourSlot, HudToggles, Mission, PaySchedule, RingKind, Role, Tier } from '../core/types';
 
-const RING_KINDS: RingKind[] = ['pace', 'tier', 'left', 'spare', 'none'];
+const RING_KINDS: RingKind[] = ['tier', 'left', 'spare', 'none'];
 import { plaid, type PlaidAccount } from '../native';
 import { linkBank } from '../plaid';
 import { isTauri, store, useData } from '../store';
 import { Field, MoneyInput, Seg, Sheet } from '../ui/kit';
 import { SecretField } from '../views/Settings';
 import { useClack, type SettingsTab } from './ctx';
-import { BACKDROPS, Glyph, ICONS, ICON_LABEL, SLOT_COLOR, SLOT_PLACEHOLDER, clearNumberFont, hudOf, iconFor, loadNumberFont, moneySplash, numberFontName, saveNumberFont } from './heist';
-import { SOUND_KINDS, canPlay, clearSound, loadSound, playSound, saveSound, type SoundKind } from './sound';
+import { ago } from './tiles';
+import { BACKDROPS, Glyph, ICONS, ICON_LABEL, SLOT_COLOR, SLOT_PLACEHOLDER, clearNumberFont, hudOf, iconFor, loadNumberFont, moneySplash, numberFontName, saveNumberFont, Stars } from './heist';
+import { SOUND_KINDS, canPlay, clearSound, loadSound, playSound, playUpdated, saveSound, type SoundKind } from './sound';
 
 const KINDS: AccountKind[] = ['spending', 'bills', 'savings', 'show', 'hide'];
 const KIND_HINT: Record<AccountKind, string> = {
@@ -187,7 +188,7 @@ function AccountRow({ a, day }: { a: Account; day: string }) {
           <>
             <span className="small muted">Balance</span>
             <div style={{ width: 140 }}><MoneyInput cents={bal} onChange={setBal} placeholder="0.00" /></div>
-            <button className="btn sm" disabled={bal === null} onClick={async () => { await store.checkIn(a.id, bal!, day); setBal(null); }}>Set</button>
+            <button className="btn sm" disabled={bal === null} onClick={async () => { await store.checkIn(a.id, bal!, day); setBal(null); playUpdated(store.data.settings.sound); }}>Set</button>
           </>
         )}
         <span className="spacer" />
@@ -238,6 +239,24 @@ function BillRow({ b }: { b: Bill }) {
 
 // ---------- Bank links ----------
 
+/** A status light for the bank connection: green when the last refresh worked, blue while it runs, red when it needs you. */
+function SyncLight() {
+  const { health, syncing } = useClack();
+  const e = health.error;
+  const auto = useData().settings.plaidAutoMinutes;
+  const state = syncing ? 'busy' : e ? 'bad' : health.lastOk ? 'good' : 'idle';
+  const title = syncing ? 'Refreshing now' : e ? (e.signIn ? 'Needs you: sign in to your bank again' : 'Needs attention: the last refresh didn’t work') : health.lastOk ? 'Connected' : 'Not refreshed yet';
+  const line = e
+    ? `${e.signIn ? 'Unlink the bank below and link it again.' : e.message} Last good refresh ${ago(health.lastOk)}.`
+    : health.lastOk ? `Last refresh ${ago(health.lastOk)}${auto ? `, and it refreshes ${auto >= 60 ? `every ${auto === 60 ? 'hour' : `${auto / 60} hours`}` : `every ${auto} minutes`} while StashMe is open` : ''}.` : 'Refresh now to pull in your balances.';
+  return (
+    <div className={`sync-light ${state}`} id="set-banks" role="status">
+      <i className="sa-light" aria-hidden />
+      <div><b>{title}</b><span>{line}</span></div>
+    </div>
+  );
+}
+
 function Banks() {
   const data = useData();
   const { syncNow } = useClack();
@@ -251,6 +270,7 @@ function Banks() {
   const linked = sorted(data.accounts).filter((a) => a.plaidAccountId);
   return (
     <div className="stack">
+      {linked.length > 0 && <SyncLight />}
       <div className="grid2">
         <Field label="Plaid environment"><Seg value={s.plaidEnv} onChange={(v) => set({ plaidEnv: v })} options={[['sandbox', 'Sandbox (test)'], ['production', 'Production']]} /></Field>
         <Field label="Refresh automatically"><select className="input" value={s.plaidAutoMinutes} onChange={(e) => set({ plaidAutoMinutes: Number(e.target.value) })}>{[[0, 'Off'], [15, 'Every 15 minutes'], [30, 'Every 30 minutes'], [60, 'Every hour'], [240, 'Every 4 hours']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
@@ -395,7 +415,7 @@ function MapAccounts({ accounts, onClose }: { accounts: PlaidAccount[]; onClose:
 const HUD_LABEL: [keyof HudToggles, string, string][] = [
   ['tiers', 'Stash tiers', 'The savings ladder up front, with a splash for each new tier.'],
   ['payday', 'Green splash when money comes in', 'With your sound, if sound is on.'],
-  ['heat', 'Heat stars', 'Up to five stars when spending runs faster than today’s limit. They cool off as you slow down.'],
+  ['heat', 'Heat stars', 'A wanted level for your spending. How it works is just below.'],
   ['missions', 'Missions', 'Small weekly challenges, with a splash when you finish one.'],
   ['cooldown', 'Cooldown', 'In Can I afford it, park a buy for a few days before it unlocks.'],
   ['paycount', 'Next payday', 'A countdown to payday, with the days of this pay period as dots.'],
@@ -414,6 +434,7 @@ function Game() {
       {HUD_LABEL.map(([k, label, hint]) => (
         <label className="row toggle-row" key={k}><input type="checkbox" checked={hud[k]} onChange={(e) => setHud(k, e.target.checked)} /><span><b>{label}</b><span className="faint small"> {hint}</span></span></label>
       ))}
+      {hud.heat && <HeatExplainer />}
       {hud.cooldown && (
         <Field label="Cooldown length"><select className="input" style={{ width: 160 }} value={s.wishWaitDays} onChange={(e) => store.saveSettings({ ...store.data.settings, wishWaitDays: Number(e.target.value) })}>{[1, 2, 3, 5, 7, 14].map((d) => <option key={d} value={d}>{d} {d === 1 ? 'day' : 'days'}</option>)}</select></Field>
       )}
@@ -422,6 +443,22 @@ function Game() {
       {hud.score && <ScoreEditor />}
       <TiersEditor />
       <MissionsEditor />
+    </div>
+  );
+}
+
+function HeatExplainer() {
+  const data = useData();
+  const day = useClack().day;
+  const h = heatLevel(data, day);
+  return (
+    <div className="heat-explain">
+      <b>How heat works</b>
+      <p>StashMe looks at what went out of your Today’s limit accounts over the past week, with the most recent days counting the most, and compares that daily pace with today’s limit. Spend faster and stars light up from the right. Spend at or under the limit and they cool off over the next few days. Bills paid from other accounts and moves between your own accounts don’t count.</p>
+      <div className="heat-levels">
+        {HEAT_LEVELS.map((x, i) => <span key={x}><Stars n={i + 1} /><small>{x}× the limit</small></span>)}
+      </div>
+      {h && <p className="faint small">Right now: {heatLine(h).split(' Heat compares')[0]}</p>}
     </div>
   );
 }

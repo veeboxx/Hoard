@@ -6,7 +6,7 @@ export type SoundKind = 'payday' | 'synced' | 'tier';
 
 export const SOUND_KINDS: { id: SoundKind; label: string; hint: string; stand: string }[] = [
   { id: 'payday', label: 'Money comes in', hint: 'Plays with the green splash.', stand: 'cha-ching, built in' },
-  { id: 'synced', label: 'Accounts updated', hint: 'Plays when a bank refresh changes a balance.', stand: 'soft blip, built in' },
+  { id: 'synced', label: 'Accounts updated', hint: 'Plays when you refresh your banks or set a balance yourself.', stand: 'soft blip, built in' },
   { id: 'tier', label: 'New tier reached', hint: 'Plays with the gold tier splash.', stand: 'rising chime, built in' },
 ];
 
@@ -151,3 +151,8 @@ const STAND_INS: Record<SoundKind, (volume: number) => void> = {
     noise(0.36, 0.5, 6000, 0.12);
   }),
 };
+
+/** The accounts-updated sound, a beat after a balance changes, unless the money-in splash just played its own. */
+export function playUpdated(settings: Parameters<typeof playSound>[1]) {
+  setTimeout(() => { if (msSinceSound() > 1500) playSound('synced', settings); }, 400);
+}

@@ -12,12 +12,13 @@ import { onMenu, setMenuBarRoom } from '../native';
 import { syncAll } from '../plaid';
 import { isTauri, store, useData } from '../store';
 import { Icon, useToday } from '../ui/kit';
-import { ClackCtx, type ClackActions, type SettingsTab } from './ctx';
+import { ClackCtx, type ClackActions, type SettingsTab, type SyncHealth } from './ctx';
 import { ClackSettings, addAccount } from './ClackSettings';
 import { BackdropArt, StashMark, HeistView, Splash, hudOf, loadNumberFont, moneySplash, type SplashInfo } from './heist';
-import { msSinceSound, playSound } from './sound';
+import { playSound, playUpdated } from './sound';
 
 const SYNC_KEY = 'clack-last-sync';
+const ERR_KEY = 'clack-sync-error';
 const SEEN_KEY = 'clack-seen-inflows';
 
 export function ClackApp() {
@@ -29,6 +30,8 @@ export function ClackApp() {
   const [splashes, setSplashes] = useState<SplashInfo[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [lastSync, setLastSync] = useState<string | null>(() => localStorage.getItem(SYNC_KEY));
+  const [syncErr, setSyncErr] = useState<SyncHealth['error']>(() => { try { return JSON.parse(localStorage.getItem(ERR_KEY) ?? 'null'); } catch { return null; } });
+  const noteErr = useCallback((e: SyncHealth['error']) => { setSyncErr(e); if (e) localStorage.setItem(ERR_KEY, JSON.stringify(e)); else localStorage.removeItem(ERR_KEY); }, []);
 
   // The look: always light, Jelly when chosen, calm motion when asked for.
   useEffect(() => {
@@ -59,16 +62,20 @@ export function ClackApp() {
       const before = liveAccounts(store.data, today()).map((l) => `${l.account.id}:${l.cents}`).join();
       await syncAll(store.data.settings.plaidEnv);
       const after = liveAccounts(store.data, today()).map((l) => `${l.account.id}:${l.cents}`).join();
-      // A soft sound when a balance moved, unless the money-in splash already played one.
-      if (before !== after) setTimeout(() => { if (msSinceSound() > 1500) playSound('synced', store.data.settings.sound); }, 400);
+      // A soft sound when a balance moved, or whenever you asked for the refresh yourself, unless the money-in splash already played one.
+      if (before !== after || !quiet) playUpdated(store.data.settings.sound);
       const now = new Date().toISOString();
       localStorage.setItem(SYNC_KEY, now);
       setLastSync(now); last.current = Date.now();
+      noteErr(null);
       if (!quiet) showToast('Balances are up to date');
     } catch (e) {
-      if (!quiet) showToast(`Bank refresh didn't work: ${String(e).replace(/^Error:\s*/, '')}`);
+      const message = String(e).replace(/^Error:\s*/, '');
+      // Remembered so the dashboard can say so, even for the quiet refreshes on a timer.
+      noteErr({ at: new Date().toISOString(), message, signIn: /sign in again|ITEM_LOGIN_REQUIRED|PENDING_EXPIRATION|consent/i.test(message) });
+      if (!quiet) showToast(`Bank refresh didn't work: ${message}`);
     } finally { busy.current = false; setSyncing(false); }
-  }, [showToast]);
+  }, [showToast, noteErr]);
   useEffect(() => {
     if (!linked || !data.settings.plaidAutoMinutes) return;
     syncNow(true);
@@ -137,13 +144,13 @@ export function ClackApp() {
   }, [data.transactions, data.settings.missions, day, hud.missions]);
 
   const act: ClackActions = useMemo(() => ({
-    day, syncing, lastSync,
+    day, syncing, lastSync, health: { lastOk: lastSync, error: linked ? syncErr : null },
     syncNow: () => syncNow(false),
     settings: (tab) => setSettingsTab(tab ?? 'accounts'),
     toast: showToast,
     celebrate,
     splash,
-  }), [day, syncing, lastSync, syncNow, showToast, celebrate, splash]);
+  }), [day, syncing, lastSync, syncErr, linked, syncNow, showToast, celebrate, splash]);
 
   // Menu commands, and the same shortcuts in the browser preview.
   useEffect(() => {

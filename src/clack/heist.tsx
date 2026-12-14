@@ -293,7 +293,7 @@ function TiersHero({ data, day }: { data: BudgetData; day: Day }) {
           <div className="th-cap">{now ? 'You made it to' : 'Next up'}</div>
           <div className="th-name" key={now?.name ?? 'none'}>{now ? now.name : t.list[0].name}</div>
         </div>
-        <div className="th-total" title={`Counting ${src}`}><div className="th-cap">Saved</div><div className="th-sum">{fmt(t.cents)}</div></div>
+        <div className="th-total" title={`Counting ${src}`}><div className="th-cap">Saved</div><div className="th-sum">{fmt(t.cents)}</div><div className="th-src">in {src}</div></div>
       </div>
       {style === 'plain' && <PlainLadder t={t} fill={fill} />}
       {style === 'meter' && <VaultMeter t={t} />}
@@ -364,12 +364,11 @@ function LootBoard({ t }: { t: Tiers }) {
   return (
     <>
       <div className="lb" style={{ ['--n' as string]: n }}>
-        <div className="lb-route" />
         {t.list.map((x, k) => {
           const st = tierState(t, k);
           return (
             <div key={`${x.name}-${k}`} className={`lb-tile ${st}`} title={`${x.name}: ${fmt(x.cents)}`}>
-              {st === 'got' && <span className="lb-stamp">Cleared</span>}
+              {st === 'got' && <span className="lb-stamp" aria-label="Cleared">✓</span>}
               {st === 'next' && <span className="lb-go">{Math.round(t.share * 100)}%</span>}
               {st === 'lock' && <svg className="lb-lock" viewBox="0 0 24 24" aria-hidden><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>}
               <div className="lb-ic" style={st === 'next' ? { ['--p' as string]: `${Math.round(t.share * 100)}%` } : undefined}><span><Glyph name={lootIcon(k, n)} /></span></div>
@@ -406,7 +405,7 @@ function Objective({ data, day }: { data: BudgetData; day: Day }) {
 /** Opens settings on a tab, then scrolls to the part named by id once the sheet is up. */
 function useOpenAt() {
   const { settings } = useClack();
-  return (tab: 'game' | 'bills', id?: string) => {
+  return (tab: 'game' | 'bills' | 'banks', id?: string) => {
     settings(tab);
     if (id) setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 380);
   };
@@ -491,8 +490,9 @@ const heatShort = (n: number) => (n === 0 ? 'No heat' : `Heat ${n} of 5`);
 export function Stars({ n, title }: { n: number; title?: string }) {
   return (
     <div className={`stars s${n}`} title={title} aria-label={`Heat ${n} of 5`}>
+      {/* Like a wanted level, stars light from the right, so the leftmost one is the last to go. */}
       {[0, 1, 2, 3, 4].map((k) => (
-        <svg key={k} viewBox="0 0 24 24" className={k < n ? 'lit' : ''} aria-hidden><path d={STAR} /></svg>
+        <svg key={k} viewBox="0 0 24 24" className={k >= 5 - n ? 'lit' : ''} aria-hidden><path d={STAR} /></svg>
       ))}
     </div>
   );
@@ -575,7 +575,7 @@ function Strip({ data, day, hud }: { data: BudgetData; day: Day; hud: HudToggles
         {pay && <div className="schip" title={payText(data.settings.pay!)}><span className="sk">Payday</span><b className="n">{pay.days === 0 ? 'Today' : `${pay.days}d`}</b></div>}
         {bills && <button className={`schip ${open === 'bills' ? 'on' : ''}`} onClick={() => toggle('bills')}><span className="sk">Next bill</span><b>{bills.length ? shortDay(bills[0].due) : 'None soon'}</b></button>}
         {score && <button className={`schip ${open === 'score' ? 'on' : ''}`} onClick={() => toggle('score')}><span className="sk">{score.name}</span><b className="n">{Math.round(score.share * 100)}%</b><span className="sbar"><i style={{ width: `${Math.round(score.share * 100)}%` }} /></span></button>}
-        {heat && <div className="schip" title={heatLine(heat)}><span className="sk">Heat</span><Stars n={heat.stars} /></div>}
+        {heat && <div className="schip" title={heatLine(heat)}><span className="sk">Heat</span><Stars n={heat.stars} title={heatLine(heat)} /></div>}
         {looks.length > 0 && <button className={`schip ${open === 'missions' ? 'on' : ''}`} onClick={() => toggle('missions')}><span className="sk">Missions</span><b>{live} of {looks.length}</b></button>}
         <button className={`schip ${open === 'afford' ? 'on' : ''}`} onClick={() => toggle('afford')}><span className="sk">Can I</span><b>afford it?</b></button>
       </div>
@@ -608,6 +608,7 @@ export function HeistView({ data, day }: { data: BudgetData; day: Day }) {
   if (half) {
     return (
       <div className="heist-body half">
+        <SyncAlert />
         <Readouts data={data} day={day} heatOn={hud.heat} cols={w >= 660 ? 2 : 1} half />
         {hud.tiers && <TiersHero data={data} day={day} />}
         <div className="half-cards">
@@ -628,6 +629,7 @@ export function HeistView({ data, day }: { data: BudgetData; day: Day }) {
   if (compact) {
     return (
       <div className="heist-body compact">
+        <SyncAlert />
         <Strip data={data} day={day} hud={hud} />
         <Readouts data={data} day={day} heatOn={false} cols={w >= 760 ? 2 : 1} />
       </div>
@@ -658,11 +660,35 @@ export function HeistView({ data, day }: { data: BudgetData; day: Day }) {
   return (
     <div className={`heist-body ${hud.tiers ? 'with-tiers' : ''} ${pairs ? 'busy' : ''}`}>
       <div className="heist-left">
+        <SyncAlert />
         {hud.tiers && <TiersHero data={data} day={day} />}
         <div className={`heist-grid ${pairs ? 'pairs' : ''}`} style={{ ['--rows' as string]: rows }}>{placed}{afford}</div>
       </div>
       <Readouts data={data} day={day} heatOn={hud.heat} />
     </div>
+  );
+}
+
+// ---------- When the bank refresh stops ----------
+
+/** Shows only while the latest bank refresh failed: what happened, and what to do about it. */
+function SyncAlert() {
+  const { health, syncNow, syncing } = useClack();
+  const openAt = useOpenAt();
+  const e = health.error;
+  if (!e) return null;
+  return (
+    <section className="glass sync-alert" role="alert">
+      <div className="sa-head"><i className="sa-light bad" aria-hidden /><b>{e.signIn ? 'Your bank needs you to sign in again' : 'Bank refresh stopped'}</b></div>
+      <p>{e.signIn
+        ? `Balances stopped updating ${ago(e.at)}. Open Bank links in Settings, unlink this bank and link it again, and the balances pick up from there.`
+        : `The last try ${ago(e.at)} didn't work, so the balances are from ${health.lastOk ? ago(health.lastOk) : 'before that'}. StashMe keeps trying on its own.`}</p>
+      {!e.signIn && <p className="sa-why">{e.message}</p>}
+      <div className="sa-acts">
+        {!e.signIn && <button className="btn sm" disabled={syncing} onClick={syncNow}>{syncing ? 'Trying…' : 'Try again'}</button>}
+        <button className={`btn sm ${e.signIn ? 'primary' : ''}`} onClick={() => openAt('banks', 'set-banks')}>Open Bank links</button>
+      </div>
+    </section>
   );
 }
 

@@ -19,7 +19,9 @@ export interface Heat {
 }
 
 const WEIGHT = 0.6;
-const LEVELS = [1.1, 1.4, 1.8, 2.5, 3.5];
+/** How many times today's limit you've been spending a day before each star lights. */
+export const HEAT_LEVELS = [1.1, 1.4, 1.8, 2.5, 3.5];
+const LEVELS = HEAT_LEVELS;
 
 /** What left your spending accounts on each of the last seven days, newest first. Transfers and corrections don't count. */
 export function recentSpend(data: BudgetData, ids: Set<string>, day: Day): Cents[] {
@@ -48,9 +50,10 @@ export function heatLevel(data: BudgetData, day: Day): Heat | null {
 }
 
 export function heatLine(h: Heat): string {
-  if (h.stars === 0) return 'No heat. Spending is at or under today’s limit.';
-  if (h.ratio === null) return `Spending about ${fmt(h.avgCents)} a day with nothing left to spend.`;
-  return `Spending about ${fmt(h.avgCents)} a day, ${h.ratio.toFixed(1)}× today’s limit.`;
+  const how = ' Heat compares what you spent this past week, with recent days counting most, against today’s limit, and cools off as you slow down.';
+  if (h.stars === 0) return 'No heat: you’re spending at or under today’s limit.' + how;
+  if (h.ratio === null) return `${h.stars} of 5 stars: about ${fmt(h.avgCents)} a day going out with nothing left to spend.` + how;
+  return `${h.stars} of 5 stars: about ${fmt(h.avgCents)} a day going out, ${h.ratio.toFixed(1)}× today’s limit of ${fmt(h.perDayCents)}.` + how;
 }
 
 // ---------- Missions ----------

@@ -1,5 +1,6 @@
 // What each tile shows. A tile gets its size (s, m or l) and shows more as it grows.
 
+import { playUpdated } from './sound';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { type Cents, fmt } from '../core/money';
 import { type Day, addDays, monthOf, shortDay } from '../core/dates';
@@ -139,6 +140,7 @@ function Account({ data, l, size, display }: { data: BudgetData; l: LiveAccount;
   const save = async () => {
     if (cents === null) return;
     await store.checkIn(l.account.id, cents, day);
+    playUpdated(store.data.settings.sound);
     setEditing(false); setCents(null);
   };
   if (editing || l.cents === null) {

@@ -232,7 +232,7 @@ describe('pace rings', () => {
     expect(p.timeShare).toBeCloseTo(21 / 31, 3);
     expect(p.onPace).toBe(false);
     expect(p.aheadCents).toBe(Math.round(80000 * 21 / 31) - 42000);
-    expect(ringKindFor(d, d.accounts[1], 'spending')).toBe('pace');
+    expect(ringKindFor(d, d.accounts[1], 'spending')).toBe('left');
     expect(ringKindFor(d, d.accounts[3], 'savings')).toBe('tier');
     d.settings.rings = { living: 'none' };
     expect(ringKindFor(d, d.accounts[1], 'spending')).toBe('none');

@@ -4,10 +4,14 @@ import type { SplashInfo } from './heist';
 
 export type SettingsTab = 'accounts' | 'bills' | 'banks' | 'game' | 'look' | 'tiers';
 
+/** How the bank refresh is doing: when it last worked, and the problem if the latest try failed. */
+export interface SyncHealth { lastOk: string | null; error: { at: string; message: string; signIn: boolean } | null }
+
 export interface ClackActions {
   day: Day;
   syncing: boolean;
   lastSync: string | null;
+  health: SyncHealth;
   syncNow: () => void;
   settings: (tab?: SettingsTab) => void;
   toast: (msg: string) => void;

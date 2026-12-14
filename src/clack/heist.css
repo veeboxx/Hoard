@@ -713,3 +713,79 @@ button.schip:active { transform: scale(1.04, .93); }
   margin-top: calc(var(--fs) * var(--numc, .52) - var(--sz) / 2); }
 .heist-right.half .hrow, .heist-body.compact .heist-right.cols .hrow { justify-content: center; }
 .heist-right.half:not(.cols) .hrow { justify-content: end; }
+
+/* ---------- Cards grow to fit what's in them, at every window size ----------
+   Cards measure their width only (not their height), so their content sets how tall they are; the rows still share
+   any spare room, and if the cards need more room than the window has, the left side scrolls instead of cutting text. */
+:is(.heist-grid > .cell > .glass, .heist-grid > .glass) { container-type: inline-size; }
+.heist-grid, .heist-grid.pairs { flex: 1 0 auto; min-height: min-content; grid-template-rows: repeat(var(--rows), minmax(min-content, 1fr)); }
+.heist-grid:not(.pairs) { grid-template-rows: auto repeat(calc(var(--rows) - 1), minmax(min-content, 1fr)); }
+.heist-left { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: 2px; }
+.heist-left::-webkit-scrollbar { display: none; }
+.heist-left > * { flex-shrink: 0; }
+.obj-big { font-size: clamp(19px, 6cqw, 27px); }
+.obj-big b { font-size: clamp(34px, 15cqw, 104px); }
+.pc-big { font-size: clamp(40px, 16cqw, 68px); }
+.sc-nums b { font-size: clamp(30px, 13cqw, 50px); }
+/* Lists that scroll inside their card still show a couple of rows */
+.ub-list { min-height: 104px; }
+.heist-grid .missions { min-height: 96px; }
+
+/* The payday dots: one row per stretch of days, with clear space between rows so each row reads on its own */
+.pc-dots { row-gap: clamp(7px, 2.4cqw, 10px); }
+.pc-dots i.now { box-shadow: 0 0 0 2px rgba(255, 179, 71, .45); }
+/* Stars light from the right, so the pop runs right to left too */
+.stars svg.lit:nth-child(5) { animation-delay: 0ms; } .stars svg.lit:nth-child(4) { animation-delay: 80ms; } .stars svg.lit:nth-child(3) { animation-delay: 160ms; } .stars svg.lit:nth-child(2) { animation-delay: 240ms; } .stars svg.lit:nth-child(1) { animation-delay: 320ms; }
+.heat-explain { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, .55); }
+.heat-explain p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.heat-levels { display: flex; flex-direction: column; gap: 4px; }
+.heat-levels > span { display: flex; align-items: center; gap: 10px; }
+.heat-levels .stars svg { width: 16px; }
+.heat-levels small { font-size: 12px; font-weight: 650; color: var(--ink-2); }
+
+/* Lists that scroll inside a card don't make the card taller; the card takes the room its row gives it */
+.heist-grid .missions, .heist-grid .wishes { contain: size; }
+.heist-grid, .heist-grid.pairs { flex: 1 1 0; min-height: min-content; }
+/* Rows fit their tallest card, then share any room left over, so one tall card doesn't stretch every row */
+.heist-grid, .heist-grid.pairs, .heist-grid:not(.pairs) { grid-template-rows: repeat(var(--rows), auto); align-content: stretch; }
+.heist-grid .ub-list { contain: size; flex: 1; }
+.heist-grid .cool-in { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+/* With buys cooling down underneath, the how-to line in Can I afford it steps aside to make room */
+.heist-grid .afford-card:has(.cool-in) .afford > .faint.small { display: none; }
+
+/* ---------- Bank refresh health: a light in Settings, a card on the dashboard when it stops ---------- */
+.sa-light { width: 10px; height: 10px; border-radius: 50%; flex: none; background: #9a93a3; }
+.sa-light.bad, .sync-light.bad .sa-light { background: #e0453a; box-shadow: 0 0 0 3px rgba(224, 69, 58, .18); animation: saPulse 1.6s ease-in-out infinite; }
+.sync-light.good .sa-light { background: #1f9a5f; box-shadow: 0 0 0 3px rgba(31, 154, 95, .18); }
+.sync-light.busy .sa-light { background: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, .2); animation: saPulse 1s ease-in-out infinite; }
+@keyframes saPulse { 50% { opacity: .45; } }
+.sync-light { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, .6); }
+.sync-light .sa-light { margin-top: 5px; }
+.sync-light > div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.45; }
+.sync-light b { color: var(--ink); }
+.sync-light span { color: var(--ink-2); }
+.sync-alert { flex: none; display: flex; flex-direction: column; gap: 8px; border: 1px solid rgba(224, 69, 58, .35); box-shadow: inset 4px 0 0 #e0453a, 0 14px 30px -20px rgba(120, 20, 30, .5); }
+.sa-head { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--ink); }
+.sync-alert p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.sync-alert .sa-why { font-size: 12px; color: var(--ink-3); }
+.sa-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- Loot board, tidied: room for the gold edge, a centred ring, links only between tiles, names in two even lines ---------- */
+.th-src { font: 600 11.5px var(--ui-font); color: var(--ink-3); margin-top: 2px; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb { padding: 8px 8px 12px; margin: 0 -8px; gap: 14px; align-items: stretch; }
+.lb-route { display: none; }
+.lb-tile { padding: 14px 6px 12px; }
+.lb-tile:not(:last-child)::after { content: ''; position: absolute; z-index: -1; left: calc(100% + 1px); width: 12px; top: 40px; border-top: 2px dashed rgba(35, 23, 43, .2); }
+.lb-tile.got:not(:last-child)::after { border-top-style: solid; border-color: var(--accent); }
+.lb-tile.next { box-shadow: inset 0 0 0 2px #f2a516, 0 10px 22px -14px rgba(242, 165, 22, .9); }
+.lb-ic { position: relative; flex: none; }
+.lb-tile.next .lb-ic { padding: 0; }
+.lb-tile.next .lb-ic span { position: absolute; inset: 4px; width: auto; height: auto; border-radius: 11px; }
+.lb-n { -webkit-line-clamp: 2; min-height: calc(2 * 1.15em); display: -webkit-box; align-content: center; padding: 0 2px; }
+.lb-stamp { top: 5px; right: 5px; transform: rotate(8deg); font-size: 8.5px; }
+.lb-go { top: 6px; right: 6px; }
+.lb-lock { top: 8px; right: 8px; }
+.lb-stamp { top: 8px; right: 8px; transform: none; width: 18px; height: 18px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--accent); color: #fff; font: 900 11px/1 var(--ui-font); letter-spacing: 0; box-shadow: 0 3px 8px -3px rgba(20, 153, 92, .8); }
+.heat-levels .stars svg.lit { animation: none; }
+.heat-levels .stars svg.lit path { fill: #f2a516; stroke: #23172b; stroke-width: 1.4; }
+.heat-levels .stars path { fill: transparent; stroke: rgba(35, 23, 43, .3); }
