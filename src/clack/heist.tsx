@@ -64,6 +64,7 @@ export async function loadNumberFont(): Promise<string | null> {
     const face = new FontFace('ClackNumbers', `url(${url})`);
     await face.load();
     document.fonts.add(face);
+    remeasure();
     return localStorage.getItem(FONT_NAME_KEY) ?? 'Your font';
   } catch { return null; }
 }
@@ -71,8 +72,27 @@ export function saveNumberFont(name: string, dataUrl: string) { localStorage.set
 export function clearNumberFont() {
   localStorage.removeItem(FONT_KEY); localStorage.removeItem(FONT_NAME_KEY);
   document.fonts.forEach((f) => { if (f.family.replace(/"/g, '') === 'ClackNumbers') document.fonts.delete(f); });
+  remeasure();
 }
+const remeasure = () => requestAnimationFrame(() => measureDigits(document.querySelector<HTMLElement>('.hnum')));
 export const numberFontName = () => localStorage.getItem(FONT_NAME_KEY);
+
+/** Where the middle of the digits sits in a big number's line, as a share of its font size, so the ring and the
+ *  icon beside it line up with the digits themselves (not the $, the comma's tail or the name pill), whatever font is in use. */
+export function measureDigits(el: HTMLElement | null) {
+  if (!el) return;
+  const cs = getComputedStyle(el);
+  const ctx = document.createElement('canvas').getContext('2d');
+  if (!ctx) return;
+  ctx.font = `${cs.fontWeight} 100px ${cs.fontFamily}`;
+  const m = ctx.measureText('0123456789');
+  const a = m.fontBoundingBoxAscent, d = m.fontBoundingBoxDescent;
+  if (!(a > 0) || !(m.actualBoundingBoxAscent > 0)) return;
+  // With line-height 1, the baseline sits at (1 + ascent - descent) / 2 of the line; the digits' middle is half their height above it.
+  const base = (100 + a - d) / 2;
+  const mid = base - (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+  document.documentElement.style.setProperty('--numc', (mid / 100).toFixed(4));
+}
 
 // ---------- Backdrops ----------
 
@@ -232,7 +252,7 @@ function Readout({ data, day, l, slot, small }: { data: BudgetData; day: Day; l:
   const neg = (l.cents ?? 0) < 0;
   const style: AcctStyle = data.settings.acctStyle ?? 'ring';
   return (
-    <div className={`hrow ${small ? 'small' : ''}`}>
+    <div className={`hrow ${small ? 'small' : ''} ${style === 'dot' ? 'nobadge' : ''}`}>
       <div className="htxt">
         <div className={`hnum ${neg ? 'neg' : ''}`} key={l.cents ?? 'x'}>{l.cents === null ? '—' : fmt(l.cents)}</div>
         <div className="hlbl">{style === 'dot' && <i className="hdot" style={{ ['--k' as string]: color }} />}<b>{nick(data, l.account)}</b>{info.sub && <em> · {info.sub}</em>}</div>
@@ -575,6 +595,12 @@ function Strip({ data, day, hud }: { data: BudgetData; day: Day; hud: HudToggles
 export function HeistView({ data, day }: { data: BudgetData; day: Day }) {
   const hud = hudOf(data);
   const { w, h } = useWindowSize();
+  useEffect(() => {
+    const run = () => measureDigits(document.querySelector<HTMLElement>('.hnum'));
+    run(); document.fonts.ready.then(run);
+    document.fonts.addEventListener('loadingdone', run);
+    return () => document.fonts.removeEventListener('loadingdone', run);
+  }, []);
   // Narrow but tall, like half a Mac screen side by side with another app: one scrolling column.
   const half = w < COMPACT.w && h >= COMPACT.h;
   const compact = !half && (w < COMPACT.w || h < COMPACT.h);

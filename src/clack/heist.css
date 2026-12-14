@@ -75,8 +75,8 @@
 .hrow:nth-child(2) { animation-delay: 60ms; } .hrow:nth-child(3) { animation-delay: 120ms; } .hrow:nth-child(4) { animation-delay: 180ms; } .hrow:nth-child(5) { animation-delay: 240ms; }
 @keyframes rowIn { from { opacity: 0; translate: 24px 0; } }
 .htxt { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; }
+.hrow { --fs: clamp(28px, min(calc(var(--h) * .56), 17cqw), 132px); }
 .hnum {
-  --fs: clamp(28px, min(calc(var(--h) * .56), 17cqw), 132px);
   font-family: var(--num-font); font-size: var(--fs); line-height: .92; color: #fff; letter-spacing: .01em; white-space: nowrap; font-variant-numeric: tabular-nums;
   --o: max(2px, calc(var(--fs) * .04)); --oc: var(--ink);
   text-shadow:
@@ -87,7 +87,7 @@
 }
 .hnum.neg { color: #ff8aa8; }
 @keyframes numPop { 0% { scale: .9; opacity: .2; } 55% { scale: 1.04 .97; opacity: 1; } 100% { scale: 1; } }
-.hrow.small .hnum { --fs: clamp(22px, min(calc(var(--h) * .5), 11cqw), 64px); }
+.hrow.small { --fs: clamp(22px, min(calc(var(--h) * .5), 11cqw), 64px); }
 .hlbl { margin-top: clamp(4px, .7cqh, 8px); display: inline-flex; align-items: baseline; gap: 2px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   font-size: clamp(10.5px, min(calc(var(--h) * .085), 3cqw), 13.5px); color: var(--ink); padding: 4px 11px 4px; border-radius: 99px;
   background: rgba(255, 255, 255, calc(var(--frost-a) + .14)); backdrop-filter: blur(10px) saturate(160%); -webkit-backdrop-filter: blur(10px) saturate(160%);
@@ -366,8 +366,8 @@ button.schip:active { transform: scale(1.04, .93); }
 
 /* Compact, two readouts to a row */
 .heist-right.cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: space-evenly; column-gap: clamp(16px, 4cqw, 48px); }
-.heist-right.cols .hrow .hnum { --fs: clamp(26px, min(calc(var(--h) * .5), 8.2cqw), 110px); }
-.heist-right.cols .hrow.small .hnum { --fs: clamp(20px, min(calc(var(--h) * .5), 6cqw), 64px); }
+.heist-right.cols .hrow { --fs: clamp(26px, min(calc(var(--h) * .5), 8.2cqw), 110px); }
+.heist-right.cols .hrow.small { --fs: clamp(20px, min(calc(var(--h) * .5), 6cqw), 64px); }
 .heist-right.cols .hbadge { --sz: clamp(40px, min(calc(var(--h) * .55), 7.5cqw), 96px); }
 .heist-right.cols .hsync { grid-column: 1 / -1; justify-self: end; }
 .heist .field > .seg { align-self: flex-start; }
@@ -567,9 +567,9 @@ button.schip:active { transform: scale(1.04, .93); }
 .heist-right.half .hrow { --h: var(--rowpx); height: var(--rowpx); justify-content: center; }
 .heist-right.half:not(.cols) .hrow { justify-content: flex-end; }
 .heist-right.half .hrow.small { --h: calc(var(--rowpx) * .7); height: calc(var(--rowpx) * .7); }
-.heist-right.half .hrow .hnum { --fs: clamp(30px, min(calc(var(--h) * .56), 9.4cqw), 92px); }
-.heist-right.half:not(.cols) .hrow .hnum { --fs: clamp(30px, min(calc(var(--h) * .56), 15cqw), 96px); }
-.heist-right.half .hrow.small .hnum { --fs: clamp(22px, min(calc(var(--h) * .46), 7cqw), 56px); }
+.heist-right.half .hrow { --fs: clamp(30px, min(calc(var(--h) * .56), 9.4cqw), 92px); }
+.heist-right.half:not(.cols) .hrow { --fs: clamp(30px, min(calc(var(--h) * .56), 15cqw), 96px); }
+.heist-right.half .hrow.small { --fs: clamp(22px, min(calc(var(--h) * .46), 7cqw), 56px); }
 .heist-right.half .hbadge { --sz: clamp(44px, min(calc(var(--h) * .52), 10cqw), 80px); }
 .heist-right.half .htile { --sz: clamp(40px, min(calc(var(--h) * .48), 9cqw), 72px); }
 .heist-right.half .hheat { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: center; gap: 10px; padding: 2px 0 6px; }
@@ -699,3 +699,16 @@ button.schip:active { transform: scale(1.04, .93); }
 .hbadge.warn .hpct small { color: #c4620e; }
 /* headings that Settings jumps to clear the sticky tab bar */
 .heist .sheet-body h3 { scroll-margin-top: 64px; }
+
+/* The ring or icon sits level with the middle of the digits: the number and the ring share the first row,
+   the name pill sits under the number, and --numc (measured from the number font) says where the digits' middle is. */
+.hrow { display: grid; grid-template-columns: minmax(0, auto) auto; grid-template-areas: "num badge" "lbl ."; align-content: center; align-items: start; justify-content: end; row-gap: 0; }
+.hrow.nobadge { grid-template-columns: minmax(0, auto); grid-template-areas: "num" "lbl"; }
+.htxt { display: contents; }
+.hrow .htxt > .hnum { grid-area: num; justify-self: end; max-width: 100%; }
+.hrow .htxt > .hlbl { grid-area: lbl; justify-self: end; }
+.hrow > :is(.hbadge, .htile) { grid-area: badge; align-self: start; margin-bottom: calc(var(--sz) * -1);
+  /* the number's box starts at the top of its line, so the digits' middle is --numc of the font size down */
+  margin-top: calc(var(--fs) * var(--numc, .52) - var(--sz) / 2); }
+.heist-right.half .hrow, .heist-body.compact .heist-right.cols .hrow { justify-content: center; }
+.heist-right.half:not(.cols) .hrow { justify-content: end; }
